@@ -1,0 +1,53 @@
+:root {
+  --ifm-color-primary: #00e5ff;
+  --ifm-color-primary-dark: #00cbe6;
+  --ifm-color-primary-darker: #00bfd9;
+  --ifm-color-primary-darkest: #009eb3;
+  --ifm-color-primary-light: #1ee8ff;
+  --ifm-color-primary-lighter: #33eaff;
+  --ifm-color-primary-lightest: #66efff;
+  --ifm-code-font-size: 92%;
+  --ifm-font-family-base: 'Inter', system-ui, -apple-system, sans-serif;
+  --ifm-background-color: #090c12;
+  --ifm-background-surface-color: #111622;
+}
+
+[data-theme='dark'] {
+  --ifm-background-color: #090c12;
+  --ifm-background-surface-color: #111622;
+  --ifm-navbar-background-color: rgba(9, 12, 18, 0.88);
+  --ifm-footer-background-color: #07090e;
+  --ifm-toc-border-color: #1e283b;
+  --ifm-color-emphasis-200: #182030;
+  --ifm-color-emphasis-300: #253047;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 229, 255, 0.1);
+}
+
+.navbar {
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid #1a2233;
+}
+
+.navbar__link,
+.button {
+  transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.button:hover {
+  transform: translateY(-1px);
+}
+
+.button:active {
+  transform: translateY(1px);
+}
+
+.prism-code {
+  border: 1px solid #1e283b;
+  border-radius: 10px;
+}
+
+table {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+}

@@ -1,0 +1,107 @@
+// @ts-check
+import {themes as prismThemes} from 'prism-react-renderer';
+
+/** @type {import('@docusaurus/types').Config} */
+const config = {
+  title: 'TFT35Deck',
+  tagline: 'Turn a BTT TFT35 E3 V3.0 into a Desktop Command Deck',
+  favicon: 'img/screen_home.svg',
+
+  url: 'https://tft35deck.github.io',
+  baseUrl: '/',
+
+  organizationName: 'tft35deck',
+  projectName: 'tft35deck',
+
+  onBrokenLinks: 'throw',
+  markdown: {
+    mermaid: true,
+    hooks: {
+      onBrokenMarkdownLinks: 'warn',
+    },
+  },
+  themes: ['@docusaurus/theme-mermaid'],
+
+  i18n: {
+    defaultLocale: 'en',
+    locales: ['en'],
+  },
+
+  presets: [
+    [
+      'classic',
+      /** @type {import('@docusaurus/preset-classic').Options} */
+      ({
+        docs: {
+          path: 'content',
+          sidebarPath: './sidebars.js',
+          routeBasePath: 'docs',
+        },
+        blog: false,
+        theme: {
+          customCss: './src/css/custom.css',
+        },
+      }),
+    ],
+  ],
+
+  themeConfig:
+    /** @type {import('@docusaurus/preset-classic').ThemeConfig} */
+    ({
+      colorMode: {
+        defaultMode: 'dark',
+        disableSwitch: true,
+        respectPrefersColorScheme: false,
+      },
+      navbar: {
+        title: 'TFT35Deck',
+        items: [
+          { to: '/docs/quickstart', label: 'Quick Start', position: 'left' },
+          { to: '/docs/learn/architecture', label: 'Architecture', position: 'left' },
+          { to: '/docs/guides/hardware-wiring', label: 'Wiring', position: 'left' },
+          { to: '/docs/reference/serial-protocol', label: 'Protocol', position: 'left' },
+          {
+            href: 'https://github.com/tft35deck/tft35deck',
+            label: 'GitHub',
+            position: 'right',
+          },
+        ],
+      },
+      footer: {
+        style: 'dark',
+        links: [
+          {
+            title: 'Start',
+            items: [
+              { label: 'Quick Start', to: '/docs/quickstart' },
+              { label: 'Hardware Wiring', to: '/docs/guides/hardware-wiring' },
+              { label: 'Offline DECK.TXT', to: '/docs/guides/offline-profiles' },
+            ],
+          },
+          {
+            title: 'System',
+            items: [
+              { label: 'Firmware Architecture', to: '/docs/learn/architecture' },
+              { label: 'UI & UX Design', to: '/docs/learn/ui-ux-design' },
+              { label: 'Device Settings', to: '/docs/reference/device-settings' },
+            ],
+          },
+          {
+            title: 'Host',
+            items: [
+              { label: 'Serial Protocol (NDJSON)', to: '/docs/reference/serial-protocol' },
+              { label: 'Companion App', to: '/docs/guides/companion-app' },
+            ],
+          },
+        ],
+        copyright: `Copyright © ${new Date().getFullYear()} TFT35Deck Contributors.`,
+      },
+      prism: {
+        theme: prismThemes.github,
+        darkTheme: prismThemes.dracula,
+        additionalLanguages: ['json', 'bash', 'c', 'ini', 'python'],
+      },
+    }),
+};
+
+export default config;

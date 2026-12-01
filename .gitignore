@@ -1,0 +1,38 @@
+# PlatformIO & Firmware Build Artifacts
+.pio/
+build_out/
+*.bin
+*.elf
+*.map
+*.hex
+*.o
+*.d
+
+# Python / Mock Companion
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Future Companion App (Node / Tauri / Rust / Electron)
+companion/node_modules/
+companion/dist/
+companion/build/
+companion/target/
+companion/.venv/
+companion/src-tauri/target/
+
+# Docusaurus Documentation Site
+docs/node_modules/
+docs/build/
+docs/.docusaurus/
+
+# IDE & OS
+.vscode/.browse*
+.vscode/ipch/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+.agents

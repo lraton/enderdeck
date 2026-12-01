@@ -1,0 +1,78 @@
+name: Build TFT35Deck Firmware
+
+on:
+  push:
+    branches: [ main, master ]
+    tags:
+      - 'v*'
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-firmware:
+    name: Build & Verify STM32F207 Binary
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Cache PlatformIO packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio/.cache
+            ~/.platformio/packages
+            ~/.platformio/platforms
+          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            ${{ runner.os }}-pio-
+
+      - name: Install PlatformIO Core
+        run: python -m pip install --upgrade pip platformio
+
+      - name: Build firmware (BIGTREE_TFT35_E3_V3_0)
+        run: pio run
+
+      - name: Verify bootloader offset & vector table
+        run: |
+          python - <<'EOF'
+          import os, struct
+
+          bin_path = "build_out/BIGTREE_TFT35_V3.0_E3.TFT35Deck.bin"
+          assert os.path.exists(bin_path), f"Missing {bin_path}"
+          size = os.path.getsize(bin_path)
+          assert 1024 < size <= 229376, f"Unexpected binary size: {size}"
+
+          with open(bin_path, "rb") as f:
+              sp, reset = struct.unpack("<II", f.read(8))
+
+          print(f"Binary : {bin_path} ({size} bytes)")
+          print(f"SP     : 0x{sp:08X}")
+          print(f"Reset  : 0x{reset:08X}")
+
+          assert sp == 0x20020000, f"Invalid initial SP: 0x{sp:08X}"
+          assert 0x08008000 <= reset < 0x08040000, f"Invalid Reset_Handler: 0x{reset:08X}"
+          assert (reset & 1) == 1, f"Reset_Handler missing Thumb bit: 0x{reset:08X}"
+          print("Vector table check PASSED.")
+          EOF
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BIGTREE_TFT35_V3.0_E3.TFT35Deck
+          path: build_out/BIGTREE_TFT35_V3.0_E3.TFT35Deck.bin
+          if-no-files-found: error
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build_out/BIGTREE_TFT35_V3.0_E3.TFT35Deck.bin
+          generate_release_notes: true

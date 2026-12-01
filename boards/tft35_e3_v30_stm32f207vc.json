@@ -1,0 +1,26 @@
+{
+  "build": {
+    "core": "stm32",
+    "cpu": "cortex-m3",
+    "extra_flags": "-DSTM32F207xx",
+    "f_cpu": "120000000L",
+    "mcu": "stm32f207vct6",
+    "product_line": "STM32F207xx"
+  },
+  "debug": {
+    "default_tools": ["stlink"],
+    "jlink_device": "STM32F207VC",
+    "openocd_target": "stm32f2x"
+  },
+  "frameworks": ["stm32cube", "cmsis"],
+  "name": "BTT TFT35 E3 V3.0 (STM32F207VC @ 0x08008000)",
+  "upload": {
+    "maximum_ram_size": 131072,
+    "maximum_size": 229376,
+    "offset_address": "0x08008000",
+    "protocol": "stlink",
+    "protocols": ["stlink", "jlink", "cmsis-dap", "blackmagic"]
+  },
+  "url": "https://github.com/bigtreetech/BTT-TFT35-E3-V3.0",
+  "vendor": "BIGTREETECH"
+}

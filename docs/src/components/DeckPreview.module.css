@@ -1,0 +1,418 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.presetBar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.presetBtn {
+  background: #111622;
+  border: 1px solid #253047;
+  color: #8b97ab;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.presetActive {
+  color: #00e5ff;
+  border-color: #00e5ff;
+  background: #182030;
+}
+
+.bezel {
+  background: #141923;
+  border: 1px solid #2a364f;
+  border-radius: 18px;
+  padding: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.screen {
+  background: #090c12;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #1a2233;
+  font-family: 'Inter', system-ui, sans-serif;
+  user-select: none;
+}
+
+.hud {
+  height: 30px;
+  background: #111622;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.hudLive {
+  color: #10b981;
+  font-weight: 700;
+}
+
+.hudSys {
+  color: #ecf2f8;
+  margin-right: auto;
+}
+
+.hudSd,
+.hudUsb {
+  color: #10b981;
+  font-weight: 700;
+}
+
+.hudAgentPill {
+  background: #f59e0b;
+  color: #090c12;
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hudVol {
+  background: #182030;
+  border: 1px solid #253047;
+  color: #ecf2f8;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10px;
+}
+
+.viewport {
+  height: 224px;
+  padding: 8px;
+}
+
+.cardRounded {
+  background: #111622;
+  border: 1px solid #253047;
+  border-radius: 10px;
+}
+
+.cardFlat {
+  background: #131823;
+  border: 1px solid #1f293d;
+  border-radius: 4px;
+}
+
+.cardMinimal {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
+}
+
+.homeGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  height: 100%;
+}
+
+.metricsGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.metricCard {
+  position: relative;
+  padding: 10px 10px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.strip {
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 2px;
+}
+
+.metricName {
+  font-size: 10px;
+  color: #8b97ab;
+  font-weight: 600;
+}
+
+.metricVal {
+  font-size: 20px;
+  font-weight: 700;
+  color: #ecf2f8;
+}
+
+.barTrack {
+  height: 6px;
+  background: #253047;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+}
+
+.homeRight {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rapidCard {
+  padding: 8px;
+  flex: 1;
+}
+
+.cardLabel {
+  font-size: 10px;
+  color: #8b97ab;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.rapidGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.rapidBtn {
+  background: #182030;
+  border: 1px solid;
+  color: #ecf2f8;
+  border-radius: 6px;
+  padding: 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.agentSpot {
+  padding: 8px 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agentSpotVal {
+  color: #00e5ff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.deckGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  height: 100%;
+}
+
+.deckBtn {
+  position: relative;
+  color: #ecf2f8;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.deckBar {
+  position: absolute;
+  top: 6px;
+  width: 60%;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.agentsWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pagerBtn {
+  background: #182030;
+  border: 1px solid #253047;
+  color: #ecf2f8;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pagerTitle {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ecf2f8;
+}
+
+.agentSplit {
+  display: grid;
+  grid-template-columns: 165px 1fr;
+  gap: 8px;
+  flex: 1;
+}
+
+.termCard {
+  background: #0d1117;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.asciiPre {
+  margin: auto 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 9px;
+  line-height: 1.15;
+}
+
+.termBrand {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.infoCard {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.infoHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  color: #ecf2f8;
+}
+
+.statusBadge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #090c12;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.infoMeta {
+  font-size: 11px;
+  color: #8b97ab;
+}
+
+.infoMsg {
+  font-size: 12px;
+  color: #ecf2f8;
+  margin-top: 2px;
+}
+
+.confirmRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.btnOk {
+  background: #10b981;
+  color: #090c12;
+  border: 0;
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btnNo {
+  background: #f43f5e;
+  color: #ecf2f8;
+  border: 0;
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.storageCard {
+  background: #0d1117;
+  padding: 12px;
+  height: 100%;
+}
+
+.storageHdr {
+  font-size: 11px;
+  color: #00e5ff;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.storagePre {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: #ecf2f8;
+  font-family: 'Consolas', monospace;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.dock {
+  height: 38px;
+  padding: 0 8px 6px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.dockBtn {
+  position: relative;
+  background: #111622;
+  border: 1px solid #253047;
+  color: #ecf2f8;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dockActive {
+  background: #182030;
+  border-color: #00e5ff;
+}
+
+.dockBar {
+  position: absolute;
+  top: 0;
+  left: 25%;
+  right: 25%;
+  height: 2px;
+  background: #00e5ff;
+}
