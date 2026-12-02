@@ -10,7 +10,7 @@
 #define LV_COLOR_CHROMA_KEY lv_color_hex(0x00ff00)
 
 #define LV_MEM_CUSTOM 0
-#define LV_MEM_SIZE (48U * 1024U)
+#define LV_MEM_SIZE (56U * 1024U)
 #define LV_MEM_ADR 0
 #define LV_MEM_BUF_MAX_NUM 16
 #define LV_MEMCPY_MEMSET_STD 0
@@ -55,7 +55,7 @@
 #define LV_FONT_MONTSERRAT_16 1
 #define LV_FONT_MONTSERRAT_18 0
 #define LV_FONT_MONTSERRAT_20 0
-#define LV_FONT_MONTSERRAT_22 1
+#define LV_FONT_MONTSERRAT_22 0
 #define LV_FONT_MONTSERRAT_24 0
 #define LV_FONT_MONTSERRAT_26 0
 #define LV_FONT_MONTSERRAT_28 0
@@ -93,7 +93,7 @@
 #define LV_USE_CANVAS     0
 #define LV_USE_CHECKBOX   0
 #define LV_USE_DROPDOWN   0
-#define LV_USE_IMG        1
+#define LV_USE_IMG        0
 #define LV_USE_LABEL      1
 #define LV_USE_LINE       0
 #define LV_USE_ROLLER     0
@@ -105,11 +105,11 @@
 /* Extra widgets (keep lean) */
 #define LV_USE_ANIMIMG    0
 #define LV_USE_CALENDAR   0
-#define LV_USE_CHART      0
+#define LV_USE_CHART      1
 #define LV_USE_COLORWHEEL 0
 #define LV_USE_IMGBTN     0
 #define LV_USE_KEYBOARD   0
-#define LV_USE_LED        1
+#define LV_USE_LED        0
 #define LV_USE_LIST       0
 #define LV_USE_MENU       0
 #define LV_USE_METER      0

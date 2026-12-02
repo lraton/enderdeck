@@ -89,15 +89,36 @@ static void lvgl_touch_read_cb(lv_indev_drv_t *drv, lv_indev_data_t *data)
     (void)drv;
     static int16_t last_x = 0;
     static int16_t last_y = 0;
+    static bool    was_pressed = false;
+    static uint8_t release_cnt = 0U;
 
     int16_t x = 0, y = 0;
     if (touch_read_xy(&x, &y)) {
-        last_x = x;
-        last_y = y;
+        if (!was_pressed) {
+            last_x = x;
+            last_y = y;
+            was_pressed = true;
+        } else {
+            int32_t dx = (int32_t)x - (int32_t)last_x;
+            int32_t dy = (int32_t)y - (int32_t)last_y;
+            if ((dx * dx + dy * dy) <= (70 * 70)) {
+                last_x = (int16_t)((last_x + x) / 2);
+                last_y = (int16_t)((last_y + y) / 2);
+            }
+        }
+        release_cnt = 0U;
         data->state = LV_INDEV_STATE_PRESSED;
         s_last_activity_ms = HAL_GetTick();
+        ui_app_on_touch(true, last_x, last_y);
+    } else if (was_pressed && release_cnt == 0U) {
+        release_cnt = 1U;
+        data->state = LV_INDEV_STATE_PRESSED;
+        ui_app_on_touch(true, last_x, last_y);
     } else {
+        was_pressed = false;
+        release_cnt = 0U;
         data->state = LV_INDEV_STATE_RELEASED;
+        ui_app_on_touch(false, last_x, last_y);
     }
     data->point.x = last_x;
     data->point.y = last_y;
@@ -195,8 +216,9 @@ static void Task_UI(void *arg)
     lv_disp_drv_register(&s_disp_drv);
 
     lv_indev_drv_init(&s_indev_drv);
-    s_indev_drv.type    = LV_INDEV_TYPE_POINTER;
-    s_indev_drv.read_cb = lvgl_touch_read_cb;
+    s_indev_drv.type         = LV_INDEV_TYPE_POINTER;
+    s_indev_drv.read_cb      = lvgl_touch_read_cb;
+    s_indev_drv.scroll_limit = 24;
     lv_indev_drv_register(&s_indev_drv);
 
     ui_app_init(on_calibrate_req, on_cfg_save_req);
@@ -329,7 +351,7 @@ int main(void)
     }
 
     lcd_fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COL_BG);
-    lcd_draw_string(120U, 152U, "TFT35Deck v0.5 - Starting...", COL_CYAN, COL_BG, 1U);
+    lcd_draw_string(112U, 152U, "EnderDeck v0.6 - Starting...", COL_CYAN, COL_BG, 1U);
 
     buzzer_set_config(s_cfg.beep_master != 0U, s_cfg.beep_touch != 0U,
                       s_cfg.beep_encoder != 0U, s_cfg.beep_alert != 0U);

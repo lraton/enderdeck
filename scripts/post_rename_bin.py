@@ -12,7 +12,7 @@ def copy_btt_bin(source, target, env):
 
     out_dir = os.path.join(env.subst("$PROJECT_DIR"), "build_out")
     os.makedirs(out_dir, exist_ok=True)
-    out_path = os.path.join(out_dir, "BIGTREE_TFT35_V3.0_E3.TFT35Deck.bin")
+    out_path = os.path.join(out_dir, "BIGTREE_TFT35_V3.0_E3.EnderDeck.bin")
     shutil.copy2(bin_path, out_path)
 
     size = os.path.getsize(out_path)

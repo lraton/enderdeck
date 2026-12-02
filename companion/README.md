@@ -1,4 +1,4 @@
-# TFT35Deck Companion App (Planned)
+# EnderDeck Companion App (Planned)
 
 Cross-platform desktop tray application (**Windows / macOS / Linux**) that connects to the TFT35 E3 V3.0 over **USB-TTL / RS232 (`USART2` @ 115200 baud, NDJSON)** and bridges OS telemetry, app launching, media/volume, notifications, and AI agent approvals.
 

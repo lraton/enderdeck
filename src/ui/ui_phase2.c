@@ -126,7 +126,7 @@ void ui_phase2_init(uint8_t initial_brightness,
     lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
 
     lv_obj_t *lbl_title = lv_label_create(hud);
-    lv_label_set_text(lbl_title, "TFT35Deck");
+    lv_label_set_text(lbl_title, "EnderDeck");
     lv_obj_set_style_text_font(lbl_title, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(lbl_title, UI_COL_TEXT, 0);
     lv_obj_set_pos(lbl_title, 28, 7);
@@ -172,7 +172,7 @@ void ui_phase2_init(uint8_t initial_brightness,
 
     s_lbl_bright_val = lv_label_create(s_arc_bright);
     lv_label_set_text_fmt(s_lbl_bright_val, "%u%%", (unsigned)s_brightness);
-    lv_obj_set_style_text_font(s_lbl_bright_val, &lv_font_montserrat_22, 0);
+    lv_obj_set_style_text_font(s_lbl_bright_val, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(s_lbl_bright_val, UI_COL_TEXT, 0);
     lv_obj_center(s_lbl_bright_val);
 

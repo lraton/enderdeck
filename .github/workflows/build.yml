@@ -1,4 +1,4 @@
-name: Build TFT35Deck Firmware
+name: Build EnderDeck Firmware
 
 on:
   push:
@@ -45,7 +45,7 @@ jobs:
           python - <<'EOF'
           import os, struct
 
-          bin_path = "build_out/BIGTREE_TFT35_V3.0_E3.TFT35Deck.bin"
+          bin_path = "build_out/BIGTREE_TFT35_V3.0_E3.EnderDeck.bin"
           assert os.path.exists(bin_path), f"Missing {bin_path}"
           size = os.path.getsize(bin_path)
           assert 1024 < size <= 229376, f"Unexpected binary size: {size}"
@@ -66,13 +66,13 @@ jobs:
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BIGTREE_TFT35_V3.0_E3.TFT35Deck
-          path: build_out/BIGTREE_TFT35_V3.0_E3.TFT35Deck.bin
+          name: BIGTREE_TFT35_V3.0_E3.EnderDeck
+          path: build_out/BIGTREE_TFT35_V3.0_E3.EnderDeck.bin
           if-no-files-found: error
 
       - name: Publish GitHub Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: build_out/BIGTREE_TFT35_V3.0_E3.TFT35Deck.bin
+          files: build_out/BIGTREE_TFT35_V3.0_E3.EnderDeck.bin
           generate_release_notes: true

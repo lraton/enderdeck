@@ -7,19 +7,19 @@ import styles from './index.module.css';
 export default function Home(): JSX.Element {
   return (
     <Layout
-      title="TFT35Deck"
-      description="Custom FreeRTOS and LVGL firmware turning a BTT TFT35 E3 V3.0 into a desktop StreamDeck, PC telemetry monitor, and AI agent approval console."
+      title="EnderDeck"
+      description="Custom FreeRTOS and LVGL firmware turning a BTT TFT35 E3 V3.0 into a desktop StreamDeck, PC telemetry monitor, audio mixer, and AI agent approval console."
     >
       <section className={styles.heroScreen}>
         <div className={styles.container}>
           <div className={styles.heroGrid}>
             <div>
               <h1 className={styles.title}>
-                Your TFT35 E3 V3.0, rebuilt as a desktop command deck.
+                EnderDeck: your TFT35 E3 V3.0, rebuilt as a desktop command deck.
               </h1>
               <p className={styles.subtitle}>
-                Live PC telemetry, customizable 4×2 macros, rotary encoder volume OSD, and
-                AI agent Confirm/Deny prompts over a single 115200-baud serial link.
+                Vertical module scrolling, horizontal per-module pages, 4-arc telemetry, 4-channel
+                audio mixer, and AI agent Confirm/Deny prompts over a single 115200-baud serial link.
               </p>
               <div className={styles.actions}>
                 <Link className="button button--primary button--lg" to="/docs/quickstart">

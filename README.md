@@ -1,38 +1,46 @@
-# TFT35Deck
+# EnderDeck
 
 [![CI](https://img.shields.io/github/actions/workflow/status/lraton/tft35deck/build.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Build%20Firmware)](https://github.com/lraton/tft35deck/actions/workflows/build.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](LICENSE)
-[![MCU](https://img.shields.io/badge/MCU-STM32F207VCT6%20%40%20120MHz-00E5FF?style=flat-square&logo=stmicroelectronics&logoColor=white)](boards/tft35_e3_v30_stm32f207vc.json)
-[![RTOS](https://img.shields.io/badge/RTOS-FreeRTOS-8B5CF6?style=flat-square)](include/FreeRTOSConfig.h)
+[![License: MIT](https://img.shields.io/badge/License-MIT-3FD975?style=flat-square)](LICENSE)
+[![MCU](https://img.shields.io/badge/MCU-STM32F207VCT6%20%40%20120MHz-38BDF8?style=flat-square&logo=stmicroelectronics&logoColor=white)](boards/tft35_e3_v30_stm32f207vc.json)
+[![RTOS](https://img.shields.io/badge/RTOS-FreeRTOS-A78BFA?style=flat-square)](include/FreeRTOSConfig.h)
 [![GUI](https://img.shields.io/badge/GUI-LVGL%208.4-F59E0B?style=flat-square)](include/lv_conf.h)
-[![Target](https://img.shields.io/badge/Board-BTT%20TFT35%20E3%20V3.0-ECF2F8?style=flat-square)](include/board_pins.h)
-[![Protocol](https://img.shields.io/badge/Serial-NDJSON%20115200-00E5FF?style=flat-square)](PROTOCOL.md)
+[![Target](https://img.shields.io/badge/Board-BTT%20TFT35%20E3%20V3.0-F1F5F9?style=flat-square)](include/board_pins.h)
+[![Protocol](https://img.shields.io/badge/Serial-NDJSON%20115200-3FD975?style=flat-square)](PROTOCOL.md)
 
-**TFT35Deck** turns a **BigTreeTech TFT35 E3 V3.0** (`STM32F207VCT6`) 3D-printer display into a multithreaded desktop **StreamDeck**, **PC Telemetry Monitor**, and **AI Agent Approval Console** with a *Dark Studio Telemetry* LVGL UI, rotary encoder OSD, onboard W25Q64 settings persistence, and read-only SD/USB Host support.
+**EnderDeck** turns a **BigTreeTech TFT35 E3 V3.0** (`STM32F207VCT6`) 3D-printer display into a multithreaded desktop **StreamDeck**, **PC Telemetry Monitor**, **4-Channel Audio Mixer & Music Controller**, and **AI Agent Approval Console** with a vertical-module / horizontal-page LVGL UI, rotary encoder OSD, onboard W25Q64 settings persistence, and read-only SD/USB Host support.
+
+<p align="center">
+  <img src="docs/static/img/enderdeck_tft35_demo.gif" alt="EnderDeck running on BigTreeTech TFT35 E3 V3.0" />
+</p>
 
 ---
 
 ## Device UI Previews
 
-| Home Split (Telemetry + Rapid Actions) | Agents (Neofetch-Style Carousel + Confirm/Deny) |
+| Deck (4×2 Icon Grid · Vertical & Horizontal Scroll) | Telemetry (4 Circular Arcs + Network Chart + Disk) |
 | :---: | :---: |
-| ![Home Split View](docs/static/img/screen_home.svg) | ![Agents Neofetch View](docs/static/img/screen_agents.svg) |
-| **Stream Deck 4×2 + Floating Approval Banner** | **Quick → Read-Only SD / USB Storage Browser** |
-| ![Deck and Overlay](docs/static/img/screen_deck_overlay.svg) | ![Storage Browser](docs/static/img/screen_storage.svg) |
+| ![Deck View](docs/static/img/screen_deck.svg) | ![Telemetry View](docs/static/img/screen_telemetry.svg) |
+| **Audio Mixer (4 Vertical Faders + Music Player)** | **AI Agents (ASCII Art Carousel + Confirm / Deny)** |
+| ![Audio Mixer View](docs/static/img/screen_mixer.svg) | ![Agents View](docs/static/img/screen_agents.svg) |
+| **Read-Only SD (0:) & USB (1:) Storage Browser** | **Floating Agent Approval Overlay** |
+| ![Storage Browser](docs/static/img/screen_storage.svg) | ![Approval Overlay](docs/static/img/screen_deck_overlay.svg) |
 
 ---
 
 ## Key Features
 
-- **Multithreaded FreeRTOS Architecture (5 Concurrent Tasks):**
-  - `Task_Hardware` (1 ms): Rotary encoder quadrature decoding, short/long press, buzzer chimes, knob LEDs.
+- **Vertical Modules + Horizontal Pages:**
+  - Swipe vertically (or tap the right-edge pill rail) to switch between **6 modules**: **Deck**, **Telemetry**, **Audio & Music**, **AI Agents**, **Storage**, and **Settings**.
+  - Swipe horizontally (or tap the bottom pill dots) to flip pages within each module (e.g., Deck Page 1/2, Audio Faders ↔ Music Player, Agents carousel, SD ↔ USB).
+- **Multithreaded FreeRTOS Architecture:**
+  - `Task_Hardware` (1 ms): Rotary encoder quadrature decoding, short/long press, buzzer chimes, knob WS2812B LEDs.
   - `Task_Serial` (10 ms): Non-blocking `USART2` NDJSON link (`115200` baud) to the PC companion app.
-  - `Task_UI` (5 ms): **LVGL 8.4** over 16-bit FSMC 8080 (`480×320`) with persistent top HUD, bottom dock, and 3 non-blocking overlays (Agent Approval Banner, Encoder Volume/Backlight OSD, Notification Toast).
-  - `Task_Demo` (100 ms): Built-in simulator (CPU/RAM/GPU/Temp, 3 concurrent agents, notifications) so you can test everything standalone; automatically disables as soon as a real PC packet arrives.
+  - `Task_UI` (5 ms): **LVGL 8.4** over 16-bit FSMC 8080 (`480×320`) with persistent 26 px top status bar and 3 non-blocking overlays (Agent Approval Banner, Encoder Volume/Backlight OSD, Notification Toast).
   - `Task_Storage` (5 ms): Hot-plug **read-only** FatFs mounting for **SD card (`0:`)** and **USB-A flash drive (`1:`)** with offline `DECK.TXT` profile loading.
-- **Neofetch-Style Agent Console:** Dedicated full-page viewer per agent with monochrome ASCII art logos (**Antigravity**, **Claude**, **Codex**, **Generic**), live model/uptime metadata, and large **CONFIRM / DENY** buttons.
+- **ASCII-Art AI Agent Console:** Full-page horizontal carousel per active agent with monochrome/tinted ASCII logos (**Claude**, **Antigravity**, **Cursor**, **GitHub Copilot**, **Codex**, **Generic**), live model/uptime metadata, and large **CONFIRM / DENY** buttons.
 - **5-Point Touch Calibration & Granular Device Settings:** Automatic 5-point calibration (4 corners + center) on first boot after every firmware flash (or by holding the knob at power-on), plus independent buzzer toggles (**Master**, **Touch**, **Encoder**, **Agent Alert**) persisted on the onboard **W25Q64** SPI Flash — never writes to your SD card.
-- **Host-Customizable Over Serial:** Button labels, colors, toggles, telemetry, agent states, and notifications are all driven dynamically via [PROTOCOL.md](PROTOCOL.md).
+- **Host-Customizable Over Serial:** Button labels, colors, toggles, telemetry, mixer, track metadata, clock, agent states, and notifications are all driven dynamically via [PROTOCOL.md](PROTOCOL.md).
 
 ---
 
@@ -42,7 +50,6 @@
 flowchart LR
     PC["PC Companion App / Mock Script"] <-->|"USART2 NDJSON\n115200 baud (RS232 5-pin)"| SER["Task_Serial"]
     SER <--> STATE["Thread-Safe AppState\n(FreeRTOS Mutex)"]
-    DEMO["Task_Demo\n(Auto-pauses on PC link)"] --> STATE
     STOR["Task_Storage\nRead-Only SD (0:) & USB (1:)"] --> STATE
     STATE <--> UI["Task_UI (LVGL 8.4)\nFSMC 16-bit + XPT2046"]
     HW["Task_Hardware\nEncoder + Buzzer + LED"] <--> UI
@@ -80,10 +87,10 @@ flowchart LR
 pio run
 ```
 The post-build script (`scripts/post_rename_bin.py`) generates the bootloader-ready image at:
-- `build_out/BIGTREE_TFT35_V3.0_E3.TFT35Deck.bin` (linked at `0x08008000` for the stock 32 KB BTT SD bootloader).
+- `build_out/BIGTREE_TFT35_V3.0_E3.EnderDeck.bin` (linked at `0x08008000` for the stock 32 KB BTT SD bootloader).
 
 ### Flash via SD Card
-1. Copy `build_out/BIGTREE_TFT35_V3.0_E3.TFT35Deck.bin` to the root of a **FAT32** SD card.
+1. Copy `build_out/BIGTREE_TFT35_V3.0_E3.EnderDeck.bin` to the root of a **FAT32** SD card.
    *(If your stock BTT bootloader expects the exact filename `BIGTREE_TFT35_V3.0_E3.bin`, rename the copied file on the SD card before inserting.)*
 2. Insert the SD card into the TFT35 E3 V3.0 and power on (+5 V).
 3. The bootloader flashes the binary and renames it to `*.CUR`.
@@ -95,8 +102,8 @@ The post-build script (`scripts/post_rename_bin.py`) generates the bootloader-re
 
 Place a `DECK.TXT` file in the root of your SD card (`0:/DECK.TXT`) or USB flash drive (`1:/DECK.TXT`) with one NDJSON `btn_set` command per line:
 ```json
-{"t":"btn_set","p":0,"i":0,"id":"vscode","lbl":"VS Code","col":58623,"on":0}
-{"t":"btn_set","p":0,"i":1,"id":"build","lbl":"Build","col":1096065,"on":0}
+{"t":"btn_set","p":0,"i":0,"id":"browser","lbl":"Browser","col":3718648,"on":0}
+{"t":"btn_set","p":0,"i":1,"id":"terminal","lbl":"Terminal","col":4184437,"on":0}
 ```
 
 ---

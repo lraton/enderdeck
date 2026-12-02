@@ -42,47 +42,64 @@ void app_state_init(uint8_t initial_brightness)
     s_state.sys.ram         = 0U;
     s_state.sys.gpu         = 0U;
     s_state.sys.temp_c      = 0U;
-    s_state.volume          = 72U;
+    s_state.sys.disk_pct    = 71U;
+    s_state.sys.net_rx_mbps = 3U;
+    s_state.sys.net_tx_mbps = 3U;
+    s_state.sys.procs       = 312U;
+    s_state.volume          = 70U;
     s_state.muted           = false;
     s_state.mic_muted       = false;
     s_state.media_playing   = true;
+    s_state.vol_ch[0]       = 70U;
+    s_state.vol_ch[1]       = 55U;
+    s_state.vol_ch[2]       = 40U;
+    s_state.vol_ch[3]       = 65U;
+    s_state.mute_ch[0]      = false;
+    s_state.mute_ch[1]      = false;
+    s_state.mute_ch[2]      = false;
+    s_state.mute_ch[3]      = true;
+    str_copy(s_state.track_title, sizeof(s_state.track_title), "No Track Playing");
+    str_copy(s_state.track_artist, sizeof(s_state.track_artist), "EnderDeck Media");
+    s_state.track_pct       = 35U;
+    str_copy(s_state.clock_hhmm, sizeof(s_state.clock_hhmm), "");
+    str_copy(s_state.clock_date, sizeof(s_state.clock_date), "");
     s_state.brightness      = initial_brightness;
     s_state.enc_mode        = 0U;
     s_state.ui_style        = 0U;
     s_state.dim_timeout_idx = 0U;
     s_state.baud_idx        = 0U;
     s_state.led_enabled     = true;
-    s_state.led_test      = 0U;
-    s_state.beep_master   = true;
-    s_state.beep_touch    = true;
-    s_state.beep_encoder  = true;
-    s_state.beep_alert    = true;
+    s_state.led_test        = 0U;
+    s_state.beep_master     = true;
+    s_state.beep_touch      = true;
+    s_state.beep_encoder    = true;
+    s_state.beep_alert      = true;
 
     static const deck_btn_t def_p0[DECK_BTNS_PAGE] = {
-        { "vscode",     "VS Code",    0x00E5FF, false },
-        { "terminal",   "Terminal",   0x10B981, false },
-        { "browser",    "Browser",    0x3B82F6, false },
-        { "spotify",    "Spotify",    0x22C55E, false },
-        { "mic_mute",   "Mic Mute",   0xF43F5E, false },
-        { "discord",    "Discord",    0x8B5CF6, false },
-        { "screenshot", "Snip",       0xF59E0B, false },
-        { "lock_pc",    "Lock PC",    0x64748B, false }
+        { "browser",    "Browser",    0x38BDF8, false },
+        { "terminal",   "Terminal",   0x3FD975, false },
+        { "files",      "Files",      0xF59E0B, false },
+        { "editor",     "Editor",     0xA78BFA, false },
+        { "mail",       "Mail",       0x38BDF8, false },
+        { "music",      "Music",      0xEF4444, false },
+        { "calc",       "Calc",       0xF59E0B, false },
+        { "settings",   "Settings",   0x94A3B8, false }
     };
     static const deck_btn_t def_p1[DECK_BTNS_PAGE] = {
         { "git_sync",   "Git Sync",   0xF59E0B, false },
-        { "docker",     "Docker",     0x00E5FF, false },
-        { "build",      "Build",      0x10B981, false },
-        { "tests",      "Run Tests",  0x8B5CF6, false },
-        { "obs_rec",    "OBS Rec",    0xF43F5E, false },
-        { "notes",      "Notes",      0x3B82F6, false },
-        { "calc",       "Calc",       0x64748B, false },
-        { "sleep",      "Sleep",      0x475569, false }
+        { "docker",     "Docker",     0x38BDF8, false },
+        { "build",      "Build",      0x3FD975, false },
+        { "tests",      "Run Tests",  0xA78BFA, false },
+        { "obs_rec",    "OBS Rec",    0xEF4444, false },
+        { "mic_mute",   "Mic Mute",   0xEF4444, false },
+        { "screenshot", "Snip",       0xF59E0B, false },
+        { "lock_pc",    "Lock PC",    0x64748B, false }
     };
 
     memcpy(s_state.deck[0], def_p0, sizeof(def_p0));
     memcpy(s_state.deck[1], def_p1, sizeof(def_p1));
 
-    str_copy(s_state.latest_notify.app, sizeof(s_state.latest_notify.app), "TFT35Deck");
+    str_copy(s_state.latest_notify.app, sizeof(s_state.latest_notify.app), "EnderDeck");
     str_copy(s_state.latest_notify.title, sizeof(s_state.latest_notify.title), "Ready for PC Link");
     str_copy(s_state.latest_notify.body, sizeof(s_state.latest_notify.body), "Connect USART2 @ 115200 baud");
     s_state.rev = 1U;
@@ -136,6 +153,17 @@ void app_state_set_sys(uint8_t cpu, uint8_t ram, uint8_t gpu, uint8_t temp_c)
     unlock();
 }
 
+void app_state_set_sys_ext(uint8_t disk_pct, uint16_t net_rx_mbps, uint16_t net_tx_mbps, uint16_t procs)
+{
+    lock();
+    s_state.sys.disk_pct    = (disk_pct > 100U) ? 100U : disk_pct;
+    s_state.sys.net_rx_mbps = net_rx_mbps;
+    s_state.sys.net_tx_mbps = net_tx_mbps;
+    s_state.sys.procs       = procs;
+    s_state.rev++;
+    unlock();
+}
+
 void app_state_set_vol(uint8_t vol, bool muted, bool mic_muted, bool playing)
 {
     lock();
@@ -143,6 +171,45 @@ void app_state_set_vol(uint8_t vol, bool muted, bool mic_muted, bool playing)
     s_state.muted         = muted;
     s_state.mic_muted     = mic_muted;
     s_state.media_playing = playing;
+    s_state.vol_ch[0]     = s_state.volume;
+    s_state.mute_ch[0]    = muted;
+    s_state.mute_ch[1]    = mic_muted;
+    s_state.rev++;
+    unlock();
+}
+
+void app_state_set_mixer_ch(uint8_t ch, uint8_t vol, bool muted)
+{
+    if (ch >= 4U) { return; }
+    lock();
+    uint8_t v = (vol > 100U) ? 100U : vol;
+    s_state.vol_ch[ch]  = v;
+    s_state.mute_ch[ch] = muted;
+    if (ch == 0U) {
+        s_state.volume = v;
+        s_state.muted  = muted;
+    } else if (ch == 1U) {
+        s_state.mic_muted = muted;
+    }
+    s_state.rev++;
+    unlock();
+}
+
+void app_state_set_track(const char *title, const char *artist, uint8_t pct)
+{
+    lock();
+    if (title != NULL && title[0] != '\0')   { str_copy(s_state.track_title, sizeof(s_state.track_title), title); }
+    if (artist != NULL && artist[0] != '\0') { str_copy(s_state.track_artist, sizeof(s_state.track_artist), artist); }
+    s_state.track_pct = (pct > 100U) ? 100U : pct;
+    s_state.rev++;
+    unlock();
+}
+
+void app_state_set_clock(const char *hhmm, const char *date_str)
+{
+    lock();
+    if (hhmm != NULL)     { str_copy(s_state.clock_hhmm, sizeof(s_state.clock_hhmm), hhmm); }
+    if (date_str != NULL) { str_copy(s_state.clock_date, sizeof(s_state.clock_date), date_str); }
     s_state.rev++;
     unlock();
 }
@@ -154,8 +221,10 @@ void app_state_adjust_volume(int16_t delta)
     if (v < 0)   { v = 0; }
     if (v > 100) { v = 100; }
     s_state.volume = (uint8_t)v;
+    s_state.vol_ch[0] = s_state.volume;
     if (v > 0 && s_state.muted) {
         s_state.muted = false;
+        s_state.mute_ch[0] = false;
     }
     s_state.rev++;
     unlock();
@@ -165,6 +234,7 @@ void app_state_toggle_mute(void)
 {
     lock();
     s_state.muted = !s_state.muted;
+    s_state.mute_ch[0] = s_state.muted;
     s_state.rev++;
     unlock();
 }
@@ -173,6 +243,7 @@ void app_state_toggle_mic(void)
 {
     lock();
     s_state.mic_muted = !s_state.mic_muted;
+    s_state.mute_ch[1] = s_state.mic_muted;
     s_state.rev++;
     unlock();
 }

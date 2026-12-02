@@ -3,15 +3,15 @@ import {themes as prismThemes} from 'prism-react-renderer';
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
-  title: 'TFT35Deck',
+  title: 'EnderDeck',
   tagline: 'Turn a BTT TFT35 E3 V3.0 into a Desktop Command Deck',
-  favicon: 'img/screen_home.svg',
+  favicon: 'img/screen_deck.svg',
 
-  url: 'https://tft35deck.github.io',
+  url: 'https://enderdeck.github.io',
   baseUrl: '/',
 
-  organizationName: 'tft35deck',
-  projectName: 'tft35deck',
+  organizationName: 'enderdeck',
+  projectName: 'enderdeck',
 
   onBrokenLinks: 'throw',
   markdown: {
@@ -54,14 +54,14 @@ const config = {
         respectPrefersColorScheme: false,
       },
       navbar: {
-        title: 'TFT35Deck',
+        title: 'EnderDeck',
         items: [
           { to: '/docs/quickstart', label: 'Quick Start', position: 'left' },
           { to: '/docs/learn/architecture', label: 'Architecture', position: 'left' },
           { to: '/docs/guides/hardware-wiring', label: 'Wiring', position: 'left' },
           { to: '/docs/reference/serial-protocol', label: 'Protocol', position: 'left' },
           {
-            href: 'https://github.com/tft35deck/tft35deck',
+            href: 'https://github.com/lraton/tft35deck',
             label: 'GitHub',
             position: 'right',
           },
@@ -94,7 +94,7 @@ const config = {
             ],
           },
         ],
-        copyright: `Copyright © ${new Date().getFullYear()} TFT35Deck Contributors.`,
+        copyright: `Copyright © ${new Date().getFullYear()} EnderDeck Contributors.`,
       },
       prism: {
         theme: prismThemes.github,

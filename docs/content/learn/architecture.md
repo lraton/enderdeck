@@ -3,7 +3,7 @@ id: architecture
 title: Firmware Architecture
 ---
 
-TFT35Deck is built on **STM32CubeF2 HAL**, **FreeRTOS**, and **LVGL 8.4**, linked at **`0x08008000`** to preserve the stock 32 KB BigTreeTech SD-card bootloader.
+EnderDeck is built on **STM32CubeF2 HAL**, **FreeRTOS**, and **LVGL 8.4**, linked at **`0x08008000`** to preserve the stock 32 KB BigTreeTech SD-card bootloader.
 
 ## Multithreaded Task Model
 

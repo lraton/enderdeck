@@ -69,6 +69,7 @@ static agent_kind_t parse_agent_kind(const char *k)
     if (strcmp(k, "claude") == 0)      { return AGENT_KIND_CLAUDE; }
     if (strcmp(k, "codex") == 0)       { return AGENT_KIND_CODEX; }
     if (strcmp(k, "copilot") == 0)     { return AGENT_KIND_COPILOT; }
+    if (strcmp(k, "cursor") == 0)      { return AGENT_KIND_CURSOR; }
     return AGENT_KIND_GENERIC;
 }
 
@@ -91,11 +92,28 @@ void protocol_process_line(const char *line, uint32_t now_ms)
 
     if (strcmp(type, "sys") == 0) {
         int32_t cpu = 0, ram = 0, gpu = 0, tmp = 0;
+        int32_t disk = 71, rx = 0, tx = 0, procs = 0;
         (void)json_get_int(line, "cpu", &cpu);
         (void)json_get_int(line, "ram", &ram);
         (void)json_get_int(line, "gpu", &gpu);
         (void)json_get_int(line, "tmp", &tmp);
         app_state_set_sys((uint8_t)cpu, (uint8_t)ram, (uint8_t)gpu, (uint8_t)tmp);
+        if (json_get_int(line, "disk", &disk) || json_get_int(line, "rx", &rx) ||
+            json_get_int(line, "tx", &tx)     || json_get_int(line, "procs", &procs)) {
+            app_state_set_sys_ext((uint8_t)disk, (uint16_t)rx, (uint16_t)tx, (uint16_t)procs);
+        }
+    } else if (strcmp(type, "time") == 0) {
+        char hm[8] = {0}, dt[16] = {0};
+        (void)json_get_str(line, "hm", hm, sizeof(hm));
+        (void)json_get_str(line, "dt", dt, sizeof(dt));
+        app_state_set_clock(hm, dt);
+    } else if (strcmp(type, "track") == 0) {
+        char title[32] = {0}, artist[24] = {0};
+        int32_t pct = 0;
+        (void)json_get_str(line, "title", title, sizeof(title));
+        (void)json_get_str(line, "artist", artist, sizeof(artist));
+        (void)json_get_int(line, "pct", &pct);
+        app_state_set_track(title, artist, (uint8_t)pct);
     } else if (strcmp(type, "vol") == 0) {
         int32_t v = 50;
         bool m = false, mic = false, play = true;
@@ -143,7 +161,7 @@ void protocol_process_line(const char *line, uint32_t now_ms)
 
 void protocol_send_hello(void)
 {
-    serial_write_line("{\"t\":\"hello\",\"fw\":\"0.3.0\",\"hw\":\"TFT35_E3_V3.0\"}");
+    serial_write_line("{\"t\":\"hello\",\"fw\":\"0.6.0\",\"hw\":\"TFT35_E3_V3.0\",\"name\":\"EnderDeck\"}");
 }
 
 void protocol_send_btn(const char *id, const char *ev)

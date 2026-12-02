@@ -1,4 +1,4 @@
-"""Mock Companion App for TFT35Deck over USB-TTL (115200 baud NDJSON).
+"""Mock Companion App for EnderDeck over USB-TTL (115200 baud NDJSON).
 Usage: python tools/mock_companion.py COM5
 """
 import sys

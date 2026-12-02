@@ -1,26 +1,26 @@
 :root {
-  --ifm-color-primary: #00e5ff;
-  --ifm-color-primary-dark: #00cbe6;
-  --ifm-color-primary-darker: #00bfd9;
-  --ifm-color-primary-darkest: #009eb3;
-  --ifm-color-primary-light: #1ee8ff;
-  --ifm-color-primary-lighter: #33eaff;
-  --ifm-color-primary-lightest: #66efff;
+  --ifm-color-primary: #3fd975;
+  --ifm-color-primary-dark: #28cf63;
+  --ifm-color-primary-darker: #25c45d;
+  --ifm-color-primary-darkest: #1fa14d;
+  --ifm-color-primary-light: #57df87;
+  --ifm-color-primary-lighter: #63e290;
+  --ifm-color-primary-lightest: #87eaab;
   --ifm-code-font-size: 92%;
   --ifm-font-family-base: 'Inter', system-ui, -apple-system, sans-serif;
-  --ifm-background-color: #090c12;
-  --ifm-background-surface-color: #111622;
+  --ifm-background-color: #0a0c10;
+  --ifm-background-surface-color: #15181e;
 }
 
 [data-theme='dark'] {
-  --ifm-background-color: #090c12;
-  --ifm-background-surface-color: #111622;
-  --ifm-navbar-background-color: rgba(9, 12, 18, 0.88);
-  --ifm-footer-background-color: #07090e;
-  --ifm-toc-border-color: #1e283b;
-  --ifm-color-emphasis-200: #182030;
-  --ifm-color-emphasis-300: #253047;
-  --docusaurus-highlighted-code-line-bg: rgba(0, 229, 255, 0.1);
+  --ifm-background-color: #0a0c10;
+  --ifm-background-surface-color: #15181e;
+  --ifm-navbar-background-color: rgba(10, 12, 16, 0.88);
+  --ifm-footer-background-color: #07090d;
+  --ifm-toc-border-color: #242933;
+  --ifm-color-emphasis-200: #1e232b;
+  --ifm-color-emphasis-300: #242933;
+  --docusaurus-highlighted-code-line-bg: rgba(63, 217, 117, 0.12);
 }
 
 .navbar {
