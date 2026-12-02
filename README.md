@@ -1,6 +1,6 @@
 # TFT35Deck
 
-[![Build Firmware](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)](.github/workflows/build.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/lraton/tvt35deck/build.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Build%20Firmware)](https://github.com/lraton/tft35deck/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](LICENSE)
 [![MCU](https://img.shields.io/badge/MCU-STM32F207VCT6%20%40%20120MHz-00E5FF?style=flat-square&logo=stmicroelectronics&logoColor=white)](boards/tft35_e3_v30_stm32f207vc.json)
 [![RTOS](https://img.shields.io/badge/RTOS-FreeRTOS-8B5CF6?style=flat-square)](include/FreeRTOSConfig.h)
