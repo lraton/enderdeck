@@ -54,16 +54,20 @@ const config = {
         respectPrefersColorScheme: false,
       },
       navbar: {
-        title: 'EnderDeck',
+        title: 'EnderDeck.',
+        logo: {
+          alt: 'EnderDeck',
+          src: 'img/logo.svg',
+        },
         items: [
-          { to: '/docs/quickstart', label: 'Quick Start', position: 'left' },
-          { to: '/docs/learn/architecture', label: 'Architecture', position: 'left' },
-          { to: '/docs/guides/hardware-wiring', label: 'Wiring', position: 'left' },
-          { to: '/docs/reference/serial-protocol', label: 'Protocol', position: 'left' },
+          { to: '/docs/learn/architecture', label: 'Overview', position: 'left' },
+          { to: '/docs/guides/hardware-wiring', label: 'Hardware', position: 'left' },
+          { to: '/docs/reference/serial-protocol', label: 'Protocol </>', position: 'left' },
           {
-            href: 'https://github.com/lraton/tft35deck',
-            label: 'GitHub',
+            to: '/docs/quickstart',
+            label: 'Get started ↗',
             position: 'right',
+            className: 'navbar-cta-btn',
           },
         ],
       },

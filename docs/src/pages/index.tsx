@@ -8,30 +8,108 @@ export default function Home(): JSX.Element {
   return (
     <Layout
       title="EnderDeck"
-      description="Custom FreeRTOS and LVGL firmware turning a BTT TFT35 E3 V3.0 into a desktop StreamDeck, PC telemetry monitor, audio mixer, and AI agent approval console."
+      description="A second life for your TFT35 E3 V3.0. One touch for your apps, audio, system stats, and AI agents."
     >
-      <section className={styles.heroScreen}>
+      <section className={styles.heroSection}>
         <div className={styles.container}>
-          <div className={styles.heroGrid}>
-            <div>
-              <h1 className={styles.title}>
-                EnderDeck: your TFT35 E3 V3.0, rebuilt as a desktop command deck.
-              </h1>
-              <p className={styles.subtitle}>
-                Vertical module scrolling, horizontal per-module pages, 4-arc telemetry, 4-channel
-                audio mixer, and AI agent Confirm/Deny prompts over a single 115200-baud serial link.
-              </p>
-              <div className={styles.actions}>
-                <Link className="button button--primary button--lg" to="/docs/quickstart">
-                  Quick Start
-                </Link>
-                <Link className="button button--secondary button--lg" to="/docs/reference/serial-protocol">
-                  Serial Protocol
-                </Link>
-              </div>
+          <div className={styles.heroHeader}>
+            <div className={styles.eyebrow}>
+              <span className={styles.eyebrowDot} />
+              <span>OLD HARDWARE. NEW POSSIBILITIES.</span>
             </div>
 
-            <DeckPreview />
+            <h1 className={styles.heroTitle}>
+              EnderDeck<span className={styles.heroDot}>.</span>
+            </h1>
+
+            <p className={styles.heroTagline}>
+              Your desktop. <span className={styles.heroTaglineMuted}>At your fingertips.</span>
+            </p>
+
+            <p className={styles.heroDesc}>
+              A second life for your TFT35. One touch for your apps, audio, system stats, and AI
+              agents. All on a display you already own.
+            </p>
+
+            <div className={styles.heroActions}>
+              <Link className={styles.btnPrimary} to="/docs/quickstart">
+                Build your deck <span aria-hidden="true">→</span>
+              </Link>
+              <Link className={styles.btnGhost} to="/docs/reference/serial-protocol">
+                Explore the protocol <span aria-hidden="true">&gt;</span>
+              </Link>
+            </div>
+          </div>
+
+          <div className={styles.stageRow}>
+            <aside className={styles.calloutLeft}>
+              <div className={styles.calloutCode}>01 / THE DISPLAY</div>
+              <div className={styles.calloutText}>
+                Small footprint.
+                <br />
+                Full control.
+              </div>
+              <div className={styles.calloutRule}>
+                <span className={styles.calloutLine} />
+                <span className={styles.calloutKnob} />
+              </div>
+            </aside>
+
+            <div className={styles.stageCenter}>
+              <DeckPreview />
+            </div>
+
+            <aside className={styles.calloutRight}>
+              <div className={styles.calloutCode}>480 × 320</div>
+              <div className={styles.calloutText}>
+                Every pixel
+                <br />
+                has a purpose.
+              </div>
+              <div className={styles.calloutRuleRight}>
+                <span className={styles.calloutKnob} />
+                <span className={styles.calloutLine} />
+              </div>
+            </aside>
+          </div>
+
+          <div className={styles.scrollCue} aria-hidden="true">
+            ↓
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.specStripSection}>
+        <div className={styles.container}>
+          <div className={styles.specStrip}>
+            <div className={styles.specChip}>
+              <span className={styles.specChipIcon}>▢</span>
+              <div>
+                <strong>480 × 320</strong>
+                <span>16-bit FSMC 8080</span>
+              </div>
+            </div>
+            <div className={styles.specChip}>
+              <span className={styles.specChipIcon}>◈</span>
+              <div>
+                <strong>TFT35 E3 V3.0</strong>
+                <span>STM32F207 @ 120 MHz</span>
+              </div>
+            </div>
+            <div className={styles.specChip}>
+              <span className={styles.specChipIcon}>⚡</span>
+              <div>
+                <strong>FreeRTOS + LVGL</strong>
+                <span>4 Concurrent Tasks</span>
+              </div>
+            </div>
+            <div className={styles.specChip}>
+              <span className={styles.specChipIcon}>⛁</span>
+              <div>
+                <strong>W25Q64 + SD / USB</strong>
+                <span>CRC32 Config &amp; R/O Media</span>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -40,7 +118,8 @@ export default function Home(): JSX.Element {
         <div className={styles.container}>
           <div className={styles.twoCol}>
             <div>
-              <h2>Four concurrent tasks on 128 KB SRAM</h2>
+              <div className={styles.sectionKicker}>02 / ARCHITECTURE</div>
+              <h2 className={styles.sectionH2}>Four concurrent tasks on 128 KB SRAM</h2>
               <p className={styles.lead}>
                 Hardware polling, USART2 NDJSON parsing, LVGL rendering, and read-only FatFs
                 storage run in separate FreeRTOS tasks. Plugging an SD card or USB stick never
@@ -48,11 +127,26 @@ export default function Home(): JSX.Element {
               </p>
             </div>
             <div className={styles.specTable}>
-              <div className={styles.specRow}><span>MCU</span><strong>STM32F207VCT6 @ 120 MHz</strong></div>
-              <div className={styles.specRow}><span>Bootloader Offset</span><strong>0x08008000 (Stock BTT SD)</strong></div>
-              <div className={styles.specRow}><span>Display Bus</span><strong>480×320 16-bit FSMC 8080</strong></div>
-              <div className={styles.specRow}><span>Settings Flash</span><strong>Onboard W25Q64 (CRC32)</strong></div>
-              <div className={styles.specRow}><span>External Media</span><strong>Read-Only SD (0:) &amp; USB (1:)</strong></div>
+              <div className={styles.specRow}>
+                <span>MCU</span>
+                <strong>STM32F207VCT6 @ 120 MHz</strong>
+              </div>
+              <div className={styles.specRow}>
+                <span>Bootloader Offset</span>
+                <strong>0x08008000 (Stock BTT SD)</strong>
+              </div>
+              <div className={styles.specRow}>
+                <span>Display Bus</span>
+                <strong>480×320 16-bit FSMC 8080</strong>
+              </div>
+              <div className={styles.specRow}>
+                <span>Settings Flash</span>
+                <strong>Onboard W25Q64 (CRC32)</strong>
+              </div>
+              <div className={styles.specRow}>
+                <span>External Media</span>
+                <strong>Read-Only SD (0:) &amp; USB (1:)</strong>
+              </div>
             </div>
           </div>
         </div>
@@ -60,6 +154,7 @@ export default function Home(): JSX.Element {
 
       <section className={styles.sectionScreen}>
         <div className={styles.container}>
+          <div className={styles.sectionKicker}>03 / DOCUMENTATION</div>
           <h2 className={styles.sectionTitle}>Start where you need</h2>
           <div className={styles.linkGrid}>
             <Link className={styles.linkCard} to="/docs/quickstart">

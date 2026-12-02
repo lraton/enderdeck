@@ -1,34 +1,93 @@
 :root {
-  --ifm-color-primary: #3fd975;
-  --ifm-color-primary-dark: #28cf63;
-  --ifm-color-primary-darker: #25c45d;
-  --ifm-color-primary-darkest: #1fa14d;
-  --ifm-color-primary-light: #57df87;
-  --ifm-color-primary-lighter: #63e290;
-  --ifm-color-primary-lightest: #87eaab;
+  --ifm-color-primary: #4ade80;
+  --ifm-color-primary-dark: #22c55e;
+  --ifm-color-primary-darker: #16a34a;
+  --ifm-color-primary-darkest: #15803d;
+  --ifm-color-primary-light: #86efac;
+  --ifm-color-primary-lighter: #bbf7d0;
+  --ifm-color-primary-lightest: #dcfce7;
   --ifm-code-font-size: 92%;
   --ifm-font-family-base: 'Inter', system-ui, -apple-system, sans-serif;
-  --ifm-background-color: #0a0c10;
-  --ifm-background-surface-color: #15181e;
+  --ifm-font-family-monospace: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ifm-background-color: #050608;
+  --ifm-background-surface-color: #0d1014;
 }
 
 [data-theme='dark'] {
-  --ifm-background-color: #0a0c10;
-  --ifm-background-surface-color: #15181e;
-  --ifm-navbar-background-color: rgba(10, 12, 16, 0.88);
-  --ifm-footer-background-color: #07090d;
-  --ifm-toc-border-color: #242933;
-  --ifm-color-emphasis-200: #1e232b;
-  --ifm-color-emphasis-300: #242933;
-  --docusaurus-highlighted-code-line-bg: rgba(63, 217, 117, 0.12);
+  --ifm-background-color: #050608;
+  --ifm-background-surface-color: #0d1014;
+  --ifm-navbar-background-color: rgba(5, 6, 8, 0.88);
+  --ifm-footer-background-color: #040507;
+  --ifm-toc-border-color: #181c22;
+  --ifm-color-emphasis-200: #13161b;
+  --ifm-color-emphasis-300: #1e232a;
+  --docusaurus-highlighted-code-line-bg: rgba(74, 222, 128, 0.12);
+}
+
+body {
+  background-color: #050608;
+}
+
+.main-wrapper {
+  background-color: #050608;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
 }
 
 .navbar {
   backdrop-filter: blur(12px);
-  border-bottom: 1px solid #1a2233;
+  border-bottom: 1px solid #181c22;
+  height: 64px;
 }
 
-.navbar__link,
+.navbar__inner {
+  max-width: 1220px;
+  margin: 0 auto;
+}
+
+.navbar__title {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #f4f4f5;
+}
+
+.navbar__logo img {
+  height: 24px;
+  width: 24px;
+}
+
+.navbar__items--left {
+  gap: 0.75rem;
+}
+
+.navbar__link {
+  font-size: 0.88rem;
+  color: #a1a1aa;
+  transition: color 0.15s ease, transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.navbar__link:hover,
+.navbar__link--active {
+  color: #f4f4f5;
+}
+
+.navbar-cta-btn {
+  border: 1px solid #272c35;
+  border-radius: 8px;
+  padding: 0.42rem 0.9rem !important;
+  color: #f4f4f5 !important;
+  background: rgba(19, 22, 27, 0.7);
+  font-weight: 500;
+}
+
+.navbar-cta-btn:hover {
+  border-color: #4ade80;
+  color: #4ade80 !important;
+  background: rgba(74, 222, 128, 0.06);
+}
+
 .button {
   transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
 }
@@ -42,7 +101,7 @@
 }
 
 .prism-code {
-  border: 1px solid #1e283b;
+  border: 1px solid #1e232a;
   border-radius: 10px;
 }
 

@@ -4,7 +4,14 @@ import styles from './DeckPreview.module.css';
 type Mod = 0 | 1 | 2 | 3 | 4 | 5;
 type StylePreset = 'rounded' | 'flat' | 'minimal';
 
-const MOD_NAMES = ['Deck', 'Telemetry', 'Audio & Music', 'AI Agents', 'Storage', 'Settings'];
+const MOD_TABS: { mod: Mod; label: string; icon: string }[] = [
+  { mod: 0, label: 'Apps', icon: '⊞' },
+  { mod: 1, label: 'System', icon: '⚙' },
+  { mod: 2, label: 'Audio', icon: 'ılı' },
+  { mod: 3, label: 'Agents', icon: '⌘' },
+  { mod: 4, label: 'Storage', icon: '⛁' },
+  { mod: 5, label: 'Settings', icon: '⇄' },
+];
 
 const AGENTS = [
   {
@@ -14,7 +21,7 @@ const AGENTS = [
     model: 'Sonnet 4',
     color: '#D97757',
     status: 'RUNNING',
-    statusColor: '#3FD975',
+    statusColor: '#4ADE80',
     msg: 'Running 24 unit tests...',
     ascii: [
       '  ================  ',
@@ -50,7 +57,7 @@ const AGENTS = [
     brand: 'CURSOR',
     name: 'Cursor Agent',
     model: 'Claude 3.7',
-    color: '#F1F5F9',
+    color: '#F4F4F5',
     status: 'DONE',
     statusColor: '#38BDF8',
     msg: 'Refactored ui_app.c',
@@ -73,18 +80,18 @@ const AGENTS = [
 const DECK_PAGES = [
   [
     { label: 'Browser', icon: '🌐', color: '#38BDF8' },
-    { label: 'Terminal', icon: '>_', color: '#3FD975' },
-    { label: 'Files', icon: '📁', color: '#F59E0B' },
+    { label: 'Terminal', icon: '>_', color: '#4ADE80' },
+    { label: 'File', icon: '📁', color: '#F59E0B' },
     { label: 'Editor', icon: '<>', color: '#A78BFA' },
     { label: 'Mail', icon: '✉', color: '#38BDF8' },
     { label: 'Music', icon: '♫', color: '#EF4444' },
-    { label: 'Calc', icon: '⊞', color: '#F59E0B' },
+    { label: 'Calculator', icon: '⊞', color: '#F59E0B' },
     { label: 'Settings', icon: '⚙', color: '#94A3B8' },
   ],
   [
     { label: 'Git Sync', icon: '↻', color: '#F59E0B' },
     { label: 'Docker', icon: '◫', color: '#38BDF8' },
-    { label: 'Build', icon: '⚡', color: '#3FD975' },
+    { label: 'Build', icon: '⚡', color: '#4ADE80' },
     { label: 'Run Tests', icon: '✓', color: '#A78BFA' },
     { label: 'OBS Rec', icon: '●', color: '#EF4444' },
     { label: 'Mic Mute', icon: '🎙', color: '#EF4444' },
@@ -125,42 +132,47 @@ export default function DeckPreview(): JSX.Element {
 
   return (
     <div className={styles.wrapper}>
-      <div className={styles.presetBar}>
-        <span className={styles.modLabel}>Module: {MOD_NAMES[mod]}</span>
-        <div className={styles.presetGroup}>
-          {(['rounded', 'flat', 'minimal'] as StylePreset[]).map((p) => (
-            <button
-              key={p}
-              type="button"
-              className={`${styles.presetBtn} ${preset === p ? styles.presetActive : ''}`}
-              onClick={() => setPreset(p)}
-            >
-              {p.charAt(0).toUpperCase() + p.slice(1)}
-            </button>
-          ))}
-        </div>
+      <div className={styles.topTabs}>
+        {MOD_TABS.map((t) => (
+          <button
+            key={t.mod}
+            type="button"
+            className={`${styles.topTab} ${mod === t.mod ? styles.topTabActive : ''}`}
+            onClick={() => setMod(t.mod)}
+          >
+            <span className={styles.topTabIcon}>{t.icon}</span>
+            <span>{t.label}</span>
+          </button>
+        ))}
       </div>
 
       <div className={styles.bezel}>
+        <div className={styles.bezelTop}>
+          <span className={styles.bezelBrand}>ENDERDECK</span>
+          <span className={styles.bezelConn}>
+            <span className={styles.connDot} /> CONNECTED
+          </span>
+        </div>
+
         <div className={styles.screen}>
           <div className={styles.hud}>
-            <span className={styles.hudClock}>19:47</span>
-            <span className={styles.hudDate}>Mer 2 Dic</span>
+            <span className={styles.hudClock}>20:29</span>
+            <span className={styles.hudDate}>Wed 2 Dec</span>
             <button
               type="button"
               className={`${styles.hudAgentBtn} ${!approvedMsg ? styles.hudAgentWait : ''}`}
               onClick={() => setMod(3)}
             >
-              {approvedMsg ? '2 active' : '1 wait!'}
+              {approvedMsg ? '2 active' : '3 active'}
             </button>
-            <span className={styles.hudSys}>C 12% R 58%</span>
+            <span className={styles.hudSys}>23%</span>
+            <span className={styles.hudSys}>58%</span>
             <button type="button" className={styles.hudVol} onClick={() => setMod(2)}>
-              V 70
+              70
             </button>
             <button type="button" className={styles.hudSd} onClick={() => setMod(4)}>
               SD
             </button>
-            <span className={styles.hudUsb}>USB</span>
           </div>
 
           <div className={styles.bodyRow}>
@@ -179,7 +191,7 @@ export default function DeckPreview(): JSX.Element {
                             setAudioPg(1);
                           } else if (b.label === 'Settings') {
                             setMod(5);
-                          } else if (b.label === 'Files') {
+                          } else if (b.label === 'File') {
                             setMod(4);
                           }
                         }}
@@ -197,7 +209,7 @@ export default function DeckPreview(): JSX.Element {
                   <div className={styles.telWrap}>
                     <div className={styles.telTop}>
                       {[
-                        { name: 'CPU', val: 12, unit: '%', sub: '8 core', col: '#3FD975' },
+                        { name: 'CPU', val: 12, unit: '%', sub: '8 core', col: '#4ADE80' },
                         { name: 'RAM', val: 58, unit: '%', sub: '9.3/16G', col: '#38BDF8' },
                         { name: 'GPU', val: 35, unit: '%', sub: 'RTX 4.1G', col: '#A78BFA' },
                         { name: 'TEMP', val: 55, unit: '°C', sub: 'Normal', col: '#F59E0B' },
@@ -224,14 +236,14 @@ export default function DeckPreview(): JSX.Element {
                       <div className={`${styles.netCard} ${cardClass}`}>
                         <div className={styles.netHdr}>
                           <span>NETWORK</span>
-                          <span style={{ color: '#3FD975' }}>DL 3 MB/s</span>
+                          <span style={{ color: '#4ADE80' }}>DL 3 MB/s</span>
                           <span style={{ color: '#38BDF8' }}>UL 3 MB/s</span>
                         </div>
                         <svg viewBox="0 0 240 70" className={styles.netSvg}>
                           <polyline
                             points="4,15 40,38 75,50 110,30 145,15 180,35 215,58 236,62"
                             fill="none"
-                            stroke="#3FD975"
+                            stroke="#4ADE80"
                             strokeWidth="2"
                           />
                           <polyline
@@ -297,19 +309,19 @@ export default function DeckPreview(): JSX.Element {
                     <div className={styles.musicTop}>
                       <div className={styles.albumBox}>♫</div>
                       <div>
-                        <div style={{ color: '#3FD975', fontSize: 10, fontWeight: 700 }}>
+                        <div style={{ color: '#4ADE80', fontSize: 10, fontWeight: 700 }}>
                           NOW PLAYING
                         </div>
-                        <div style={{ color: '#F1F5F9', fontSize: 16, fontWeight: 700 }}>
+                        <div style={{ color: '#F4F4F5', fontSize: 16, fontWeight: 700 }}>
                           Midnight Telemetry
                         </div>
-                        <div style={{ color: '#64748B', fontSize: 12 }}>EnderDeck Synth</div>
+                        <div style={{ color: '#71717A', fontSize: 12 }}>EnderDeck Synth</div>
                       </div>
                     </div>
                     <div className={styles.barTrack}>
                       <div
                         className={styles.barFill}
-                        style={{ width: '48%', background: '#3FD975' }}
+                        style={{ width: '48%', background: '#4ADE80' }}
                       />
                     </div>
                     <div className={styles.musicBtns}>
@@ -353,7 +365,7 @@ export default function DeckPreview(): JSX.Element {
                         <strong>{agent.name}</strong>
                         <span
                           className={styles.statusBadge}
-                          style={{ background: approvedMsg ? '#3FD975' : agent.statusColor }}
+                          style={{ background: approvedMsg ? '#4ADE80' : agent.statusColor }}
                         >
                           {approvedMsg ? 'RUNNING' : agent.status}
                         </span>
@@ -433,20 +445,52 @@ export default function DeckPreview(): JSX.Element {
             </div>
 
             <div className={styles.verRail}>
-              {MOD_NAMES.map((name, i) => (
+              {MOD_TABS.map((t) => (
                 <button
-                  key={name}
+                  key={t.label}
                   type="button"
                   className={styles.verDotBtn}
-                  onClick={() => setMod(i as Mod)}
-                  title={name}
-                  aria-label={name}
+                  onClick={() => setMod(t.mod)}
+                  title={t.label}
+                  aria-label={t.label}
                 >
-                  <span className={`${styles.verDot} ${mod === i ? styles.verDotActive : ''}`} />
+                  <span className={`${styles.verDot} ${mod === t.mod ? styles.verDotActive : ''}`} />
                 </button>
               ))}
             </div>
           </div>
+        </div>
+
+        <div className={styles.bezelBot}>
+          <span className={styles.bezelMark}>E / D</span>
+          <span className={styles.bezelModel}>TFT35 E3 V3.0</span>
+          <span className={styles.bezelHole} />
+        </div>
+      </div>
+
+      <div className={styles.previewFooter}>
+        <div className={styles.liveTag}>
+          <span className={styles.connDot} /> LIVE PREVIEW &nbsp;/&nbsp; DEMO DATA
+        </div>
+        <div className={styles.presetGroup}>
+          {(
+            [
+              ['rounded', 'Rounded', '▢'],
+              ['flat', 'Flat', '□'],
+              ['minimal', 'Minimal', '⊞'],
+            ] as [StylePreset, string, string][]
+          ).map(([p, title, sym]) => (
+            <button
+              key={p}
+              type="button"
+              title={title}
+              aria-label={title}
+              className={`${styles.presetBtn} ${preset === p ? styles.presetActive : ''}`}
+              onClick={() => setPreset(p)}
+            >
+              {sym}
+            </button>
+          ))}
         </div>
       </div>
     </div>
