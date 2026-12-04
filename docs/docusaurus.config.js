@@ -5,7 +5,7 @@ import {themes as prismThemes} from 'prism-react-renderer';
 const config = {
   title: 'EnderDeck',
   tagline: 'Turn a BTT TFT35 E3 V3.0 into a Desktop Command Deck',
-  favicon: 'img/screen_deck.svg',
+  favicon: 'img/logo.svg',
 
   url: 'https://enderdeck.github.io',
   baseUrl: '/',

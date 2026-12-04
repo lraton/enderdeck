@@ -24,9 +24,12 @@ void led_dma_irq_handler(void)
 
 static void ws2812_send_frame(void)
 {
+    /* TIM6 @ 60 MHz (16.67 ns/tick):
+     * cycle = 74 -> 1.25 us (800 kHz)
+     * T0H = 20 ticks (~350 ns), T1H = 44 ticks (~750 ns) */
     const uint16_t cycle    = 74U;
-    const uint16_t code_0_h = 10U;
-    const uint16_t code_1_h = 64U;
+    const uint16_t code_0_h = 20U;
+    const uint16_t code_1_h = 44U;
 
     uint32_t primask = __get_PRIMASK();
     __disable_irq();

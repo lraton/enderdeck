@@ -55,6 +55,8 @@ static int16_t  s_t_y0 = 0;
 static int16_t  s_t_xl = 0;
 static int16_t  s_t_yl = 0;
 static bool     s_t_moved = false;
+static bool     s_t_long_fired = false;
+static uint32_t s_t_down_ms = 0U;
 static bool     s_slider_dragging = false;
 
 static uint32_t s_last_rev = 0U;
@@ -118,10 +120,8 @@ static lv_obj_t *s_mus_bar = NULL;
 static lv_obj_t *s_mus_play_lbl = NULL;
 
 /* Module 3: Agents */
-static lv_obj_t *s_ag_term_card = NULL;
+static lv_obj_t *s_ag_card = NULL;
 static lv_obj_t *s_ag_ascii = NULL;
-static lv_obj_t *s_ag_brand = NULL;
-static lv_obj_t *s_ag_info_card = NULL;
 static lv_obj_t *s_ag_title = NULL;
 static lv_obj_t *s_ag_badge = NULL;
 static lv_obj_t *s_ag_badge_lbl = NULL;
@@ -432,13 +432,19 @@ void ui_app_on_touch(bool pressed, int16_t x, int16_t y)
             s_t_xl = x;
             s_t_yl = y;
             s_t_moved = false;
+            s_t_long_fired = false;
+            s_t_down_ms = HAL_GetTick();
         } else {
             s_t_xl = x;
             s_t_yl = y;
-            int16_t adx = (x > s_t_x0) ? (x - s_t_x0) : (s_t_x0 - x);
-            int16_t ady = (y > s_t_y0) ? (y - s_t_y0) : (s_t_y0 - y);
-            if (adx > 26 || ady > 26) {
-                s_t_moved = true;
+            if (!s_slider_dragging) {
+                int16_t adx = (x > s_t_x0) ? (x - s_t_x0) : (s_t_x0 - x);
+                int16_t ady = (y > s_t_y0) ? (y - s_t_y0) : (s_t_y0 - y);
+                if (adx > 16 || ady > 16) {
+                    s_t_moved = true;
+                } else if (!s_t_long_fired && (HAL_GetTick() - s_t_down_ms) >= 450U) {
+                    s_t_long_fired = true;
+                }
             }
         }
         return;
@@ -447,7 +453,7 @@ void ui_app_on_touch(bool pressed, int16_t x, int16_t y)
     if (!s_t_pressed) { return; }
     s_t_pressed = false;
 
-    if (s_slider_dragging) {
+    if (s_slider_dragging || s_t_long_fired) {
         s_t_moved = false;
         return;
     }
@@ -457,8 +463,8 @@ void ui_app_on_touch(bool pressed, int16_t x, int16_t y)
     int16_t adx = (dx >= 0) ? dx : -dx;
     int16_t ady = (dy >= 0) ? dy : -dy;
 
-    /* Dominant-axis swipe detection: 1.5x ratio prevents accidental diagonal jumps */
-    if (adx >= 46 && (adx * 2) >= (ady * 3)) {
+    /* Responsive dominant-axis swipe: 24 px min, 1.3x ratio */
+    if (adx >= 24 && (adx * 10) >= (ady * 13)) {
         uint8_t cnt = 1U, cur = 0U;
         if (s_cur_mod == MOD_DECK)          { cnt = DECK_PAGES; cur = s_deck_page; }
         else if (s_cur_mod == MOD_AUDIO)    { cnt = 2U;         cur = s_audio_page; }
@@ -472,7 +478,7 @@ void ui_app_on_touch(bool pressed, int16_t x, int16_t y)
             buzzer_play(BUZZ_TOUCH);
             set_mod_hor_page((ui_mod_t)s_cur_mod, next);
         }
-    } else if (ady >= 46 && (ady * 2) >= (adx * 3)) {
+    } else if (ady >= 24 && (ady * 10) >= (adx * 13)) {
         int8_t step = (dy < 0) ? 1 : -1;
         uint8_t next = (uint8_t)(((int16_t)s_cur_mod + step + (int16_t)MOD_COUNT) % (int16_t)MOD_COUNT);
         buzzer_play(BUZZ_TOUCH);
@@ -482,7 +488,7 @@ void ui_app_on_touch(bool pressed, int16_t x, int16_t y)
 
 static void ver_dot_cb(lv_event_t *e)
 {
-    if (s_t_moved) { return; }
+    if (s_t_moved || s_t_long_fired) { return; }
     uint32_t m = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
     if (m < MOD_COUNT) {
         buzzer_play(BUZZ_TOUCH);
@@ -555,9 +561,23 @@ static const char *deck_icon_for_id(const char *id)
     return LV_SYMBOL_PLAY;
 }
 
-static void deck_btn_cb(lv_event_t *e)
+static void deck_btn_long_cb(lv_event_t *e)
 {
     if (s_t_moved) { return; }
+    uint32_t idx = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    uint8_t pg = s_deck_page;
+    if (pg >= DECK_PAGES || idx >= DECK_BTNS_PAGE) { return; }
+
+    s_t_long_fired = true;
+    app_state_snapshot(&s_ui_snap);
+    buzzer_play(BUZZ_ENCODER);
+    protocol_send_btn(s_ui_snap.deck[pg][idx].id, "long");
+    led_flash_feedback(167, 139, 250, 220U);
+}
+
+static void deck_btn_cb(lv_event_t *e)
+{
+    if (s_t_moved || s_t_long_fired) { return; }
     uint32_t idx = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
     uint8_t pg = s_deck_page;
     if (pg >= DECK_PAGES || idx >= DECK_BTNS_PAGE) { return; }
@@ -569,13 +589,15 @@ static void deck_btn_cb(lv_event_t *e)
     app_state_toggle_deck_btn(pg, (uint8_t)idx);
     led_flash_feedback(63, 217, 117, 160U);
 
-    if (strcmp(id, "settings") == 0) {
-        jump_to_module(MOD_SETTINGS);
-    } else if (strcmp(id, "music") == 0) {
-        jump_to_module(MOD_AUDIO);
-        set_audio_page(1U);
-    } else if (strcmp(id, "files") == 0) {
-        jump_to_module(MOD_STORAGE);
+    if (!s_ui_snap.pc_connected) {
+        if (strcmp(id, "settings") == 0) {
+            jump_to_module(MOD_SETTINGS);
+        } else if (strcmp(id, "music") == 0) {
+            jump_to_module(MOD_AUDIO);
+            set_audio_page(1U);
+        } else if (strcmp(id, "files") == 0) {
+            jump_to_module(MOD_STORAGE);
+        }
     }
 }
 
@@ -697,11 +719,23 @@ static void set_sw_cb(lv_event_t *e)
     bool bt  = lv_obj_has_state(s_set_sw_btouch,  LV_STATE_CHECKED);
     bool be  = lv_obj_has_state(s_set_sw_benc,    LV_STATE_CHECKED);
     bool ba  = lv_obj_has_state(s_set_sw_balert,  LV_STATE_CHECKED);
-    bool led = lv_obj_has_state(s_set_sw_led,     LV_STATE_CHECKED);
 
+    /* LED state comes from app state, never from a possibly-unsynced widget */
     app_state_snapshot(&s_ui_snap);
-    app_state_set_device_settings(led, s_ui_snap.led_test, bm, bt, be, ba);
+    app_state_set_device_settings(s_ui_snap.led_enabled, s_ui_snap.led_test, bm, bt, be, ba);
     buzzer_set_config(bm, bt, be, ba);
+    if (s_cfg_save_cb != NULL) { s_cfg_save_cb(); }
+    buzzer_play(BUZZ_TOUCH);
+}
+
+static void set_led_sw_cb(lv_event_t *e)
+{
+    (void)e;
+    bool led = lv_obj_has_state(s_set_sw_led, LV_STATE_CHECKED);
+    app_state_snapshot(&s_ui_snap);
+    app_state_set_device_settings(led, s_ui_snap.led_test,
+                                  s_ui_snap.beep_master, s_ui_snap.beep_touch,
+                                  s_ui_snap.beep_encoder, s_ui_snap.beep_alert);
     led_set_enabled(led);
     if (s_cfg_save_cb != NULL) { s_cfg_save_cb(); }
     buzzer_play(BUZZ_TOUCH);
@@ -842,6 +876,7 @@ static void build_mod_deck(lv_obj_t *mod)
 
         lv_obj_t *b = make_btn(mod, bx, by, 106, 126, C_CARD, C_BORDER,
                                NULL, deck_btn_cb, (void *)(uintptr_t)i);
+        lv_obj_add_event_cb(b, deck_btn_long_cb, LV_EVENT_LONG_PRESSED, (void *)(uintptr_t)i);
         s_deck_btns[i] = b;
 
         lv_obj_t *ico = lv_label_create(b);
@@ -1102,34 +1137,32 @@ static void build_mod_audio(lv_obj_t *mod)
 
 static void build_mod_agents(lv_obj_t *mod)
 {
-    s_ag_term_card = lv_obj_create(mod);
-    lv_obj_set_pos(s_ag_term_card, 7, 6);
-    lv_obj_set_size(s_ag_term_card, 178, 260);
-    style_card(s_ag_term_card, 12);
-    lv_obj_set_style_bg_color(s_ag_term_card, C_HUD, 0);
+    /* Unified single-card terminal view */
+    s_ag_card = lv_obj_create(mod);
+    lv_obj_set_pos(s_ag_card, 7, 6);
+    lv_obj_set_size(s_ag_card, 444, 260);
+    style_card(s_ag_card, 12);
+    lv_obj_set_style_bg_color(s_ag_card, C_HUD, 0);
 
-    s_ag_ascii = lv_label_create(s_ag_term_card);
-    lv_label_set_recolor(s_ag_ascii, true);
-    lv_obj_set_style_text_font(s_ag_ascii, &lv_font_unscii_8, 0);
-    lv_obj_set_style_text_line_space(s_ag_ascii, 1, 0);
-    lv_obj_align(s_ag_ascii, LV_ALIGN_CENTER, 0, -14);
+    /* Terminal top bar */
+    lv_obj_t *hdr = lv_obj_create(s_ag_card);
+    lv_obj_set_pos(hdr, 0, 0);
+    lv_obj_set_size(hdr, 444, 34);
+    lv_obj_set_style_bg_color(hdr, C_CARD, 0);
+    lv_obj_set_style_border_color(hdr, C_BORDER, 0);
+    lv_obj_set_style_border_width(hdr, 1, 0);
+    lv_obj_set_style_border_side(hdr, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_radius(hdr, 0, 0);
+    lv_obj_set_style_pad_all(hdr, 0, 0);
+    lv_obj_clear_flag(hdr, LV_OBJ_FLAG_SCROLLABLE);
 
-    s_ag_brand = lv_label_create(s_ag_term_card);
-    lv_obj_set_style_text_font(s_ag_brand, &lv_font_montserrat_14, 0);
-    lv_obj_align(s_ag_brand, LV_ALIGN_BOTTOM_MID, 0, -14);
-
-    s_ag_info_card = lv_obj_create(mod);
-    lv_obj_set_pos(s_ag_info_card, 193, 6);
-    lv_obj_set_size(s_ag_info_card, 258, 260);
-    style_card(s_ag_info_card, 12);
-
-    s_ag_title = lv_label_create(s_ag_info_card);
-    lv_obj_set_pos(s_ag_title, 14, 14);
-    lv_obj_set_style_text_font(s_ag_title, &lv_font_montserrat_16, 0);
+    s_ag_title = lv_label_create(hdr);
+    lv_obj_set_pos(s_ag_title, 14, 8);
+    lv_obj_set_style_text_font(s_ag_title, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(s_ag_title, C_TEXT, 0);
 
-    s_ag_badge = lv_obj_create(s_ag_info_card);
-    lv_obj_set_pos(s_ag_badge, 160, 12);
+    s_ag_badge = lv_obj_create(hdr);
+    lv_obj_set_pos(s_ag_badge, 346, 6);
     lv_obj_set_size(s_ag_badge, 86, 22);
     lv_obj_set_style_border_width(s_ag_badge, 0, 0);
     lv_obj_set_style_radius(s_ag_badge, 11, 0);
@@ -1138,23 +1171,32 @@ static void build_mod_agents(lv_obj_t *mod)
     lv_obj_set_style_text_font(s_ag_badge_lbl, &lv_font_montserrat_12, 0);
     lv_obj_center(s_ag_badge_lbl);
 
-    s_ag_meta = lv_label_create(s_ag_info_card);
-    lv_obj_set_pos(s_ag_meta, 14, 44);
+    /* Left: ASCII art inside the same terminal */
+    s_ag_ascii = lv_label_create(s_ag_card);
+    lv_label_set_recolor(s_ag_ascii, true);
+    lv_obj_set_style_text_font(s_ag_ascii, &lv_font_unscii_8, 0);
+    lv_obj_set_style_text_line_space(s_ag_ascii, 2, 0);
+    lv_obj_set_pos(s_ag_ascii, 14, 52);
+
+    /* Right: Neofetch metadata + command log inside the same terminal */
+    s_ag_meta = lv_label_create(s_ag_card);
+    lv_obj_set_pos(s_ag_meta, 196, 48);
+    lv_obj_set_width(s_ag_meta, 236);
     lv_obj_set_style_text_font(s_ag_meta, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(s_ag_meta, C_MUTED, 0);
 
-    s_ag_msg = lv_label_create(s_ag_info_card);
-    lv_obj_set_pos(s_ag_msg, 14, 88);
-    lv_obj_set_width(s_ag_msg, 230);
+    s_ag_msg = lv_label_create(s_ag_card);
+    lv_obj_set_pos(s_ag_msg, 196, 108);
+    lv_obj_set_width(s_ag_msg, 236);
     lv_label_set_long_mode(s_ag_msg, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(s_ag_msg, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(s_ag_msg, C_TEXT, 0);
 
-    s_ag_btn_ok = make_btn(s_ag_info_card, 14, 200, 110, 44, C_GREEN, C_GREEN,
+    s_ag_btn_ok = make_btn(s_ag_card, 196, 204, 112, 42, C_GREEN, C_GREEN,
                            "CONFIRM", ag_ok_cb, NULL);
     lv_obj_set_style_text_color(lv_obj_get_child(s_ag_btn_ok, 0), C_BG, 0);
 
-    s_ag_btn_no = make_btn(s_ag_info_card, 134, 200, 110, 44, C_RED, C_RED,
+    s_ag_btn_no = make_btn(s_ag_card, 318, 204, 112, 42, C_RED, C_RED,
                            "DENY", ag_no_cb, NULL);
 
     build_hor_dots(mod, MOD_AGENTS, s_ag_dots, MAX_AGENTS);
@@ -1317,6 +1359,8 @@ static void build_mod_settings(lv_obj_t *mod)
     lv_obj_set_pos(h4, 14, 12);
 
     s_set_sw_led = make_set_sw_row(c4, 14, 46, "Knob RGB LED");
+    lv_obj_remove_event_cb(s_set_sw_led, set_sw_cb);
+    lv_obj_add_event_cb(s_set_sw_led, set_led_sw_cb, LV_EVENT_VALUE_CHANGED, NULL);
 
     (void)make_btn(c4, 14, 104, 190, 52, C_CARD2, C_BLUE, "5-Pt Touch Calibrate", set_cal_cb, NULL);
 
@@ -1466,19 +1510,15 @@ static void sync_agents(const app_state_t *st, uint32_t now_ms)
 
     if (s_ag_cnt == 0U) {
         lv_label_set_text_static(s_ag_ascii, s_ascii_generic);
-        lv_obj_align(s_ag_ascii, LV_ALIGN_CENTER, 0, -14);
-        lv_label_set_text_static(s_ag_brand, "IDLE");
-        lv_obj_set_style_text_color(s_ag_brand, C_MUTED, 0);
-        lv_obj_set_style_border_color(s_ag_term_card, C_BORDER, 0);
-        lv_label_set_text_static(s_ag_title, "No Active Agents");
+        lv_label_set_text_static(s_ag_title, "> enderdeck@agents ~");
         lv_obj_set_style_bg_color(s_ag_badge, C_CARD2, 0);
         lv_label_set_text_static(s_ag_badge_lbl, "IDLE");
         lv_obj_set_style_text_color(s_ag_badge_lbl, C_MUTED, 0);
-        lv_label_set_text_static(s_ag_meta, "Waiting for companion...");
-        lv_label_set_text_static(s_ag_msg, "Connect PC over RS232 to monitor AI agents.");
+        lv_label_set_text_static(s_ag_meta, "Status : Waiting for companion");
+        lv_label_set_text_static(s_ag_msg, "$ connect RS232 to monitor AI agents");
         lv_obj_add_flag(s_ag_btn_ok, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_ag_btn_no, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_style_border_color(s_ag_info_card, C_BORDER, 0);
+        lv_obj_set_style_border_color(s_ag_card, C_BORDER, 0);
         return;
     }
 
@@ -1487,28 +1527,23 @@ static void sync_agents(const app_state_t *st, uint32_t now_ms)
 
     const agent_info_t *a = &st->agents[s_ag_slot_map[s_agent_page]];
     const char *ascii = s_ascii_generic;
-    const char *brand = "AGENT";
-    lv_color_t  bcol  = C_MUTED;
+    const char *brand = "agent";
+    lv_color_t  bcol  = C_BORDER;
 
     if (a->kind == AGENT_KIND_ANTIGRAVITY) {
-        ascii = s_ascii_antigravity; brand = "ANTIGRAVITY"; bcol = C_BLUE;
+        ascii = s_ascii_antigravity; brand = "antigravity"; bcol = C_BLUE;
     } else if (a->kind == AGENT_KIND_CLAUDE) {
-        ascii = s_ascii_claude; brand = "CLAUDE"; bcol = lv_color_hex(0xD97757);
+        ascii = s_ascii_claude; brand = "claude"; bcol = lv_color_hex(0xD97757);
     } else if (a->kind == AGENT_KIND_CODEX) {
-        ascii = s_ascii_codex; brand = "CODEX"; bcol = C_GREEN;
+        ascii = s_ascii_codex; brand = "codex"; bcol = C_GREEN;
     } else if (a->kind == AGENT_KIND_COPILOT) {
-        ascii = s_ascii_copilot; brand = "COPILOT"; bcol = lv_color_hex(0x58A6FF);
+        ascii = s_ascii_copilot; brand = "copilot"; bcol = lv_color_hex(0x58A6FF);
     } else if (a->kind == AGENT_KIND_CURSOR) {
-        ascii = s_ascii_cursor; brand = "CURSOR"; bcol = C_TEXT;
+        ascii = s_ascii_cursor; brand = "cursor"; bcol = C_TEXT;
     }
 
     lv_label_set_text_static(s_ag_ascii, ascii);
-    lv_obj_align(s_ag_ascii, LV_ALIGN_CENTER, 0, -14);
-    lv_label_set_text_static(s_ag_brand, brand);
-    lv_obj_set_style_text_color(s_ag_brand, bcol, 0);
-    lv_obj_set_style_border_color(s_ag_term_card, bcol, 0);
-
-    lv_label_set_text(s_ag_title, a->name);
+    lv_label_set_text_fmt(s_ag_title, "> %s@%s", a->name, brand);
 
     const char *st_txt = "IDLE";
     lv_color_t  st_col = C_MUTED;
@@ -1525,16 +1560,16 @@ static void sync_agents(const app_state_t *st, uint32_t now_ms)
     lv_label_set_text_fmt(s_ag_meta, "Model : %s\nUptime: %lus   ID: %s",
                           (a->model[0] != '\0') ? a->model : "default",
                           (unsigned long)up_s, a->id);
-    lv_label_set_text(s_ag_msg, a->msg);
+    lv_label_set_text_fmt(s_ag_msg, "$ %s", a->msg);
 
     if (a->state == AGENT_WAIT_APPROVAL) {
         lv_obj_clear_flag(s_ag_btn_ok, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(s_ag_btn_no, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_style_border_color(s_ag_info_card, C_AMBER, 0);
+        lv_obj_set_style_border_color(s_ag_card, C_AMBER, 0);
     } else {
         lv_obj_add_flag(s_ag_btn_ok, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_ag_btn_no, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_style_border_color(s_ag_info_card, C_BORDER, 0);
+        lv_obj_set_style_border_color(s_ag_card, bcol, 0);
     }
 }
 

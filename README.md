@@ -1,4 +1,8 @@
-# EnderDeck
+<p align="center">
+  <img src="docs/static/img/logo.svg" alt="EnderDeck Logo" width="84" height="84" />
+</p>
+
+<h1 align="center">EnderDeck</h1>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/lraton/tft35deck/build.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Build%20Firmware)](https://github.com/lraton/tft35deck/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3FD975?style=flat-square)](LICENSE)

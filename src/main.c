@@ -101,9 +101,9 @@ static void lvgl_touch_read_cb(lv_indev_drv_t *drv, lv_indev_data_t *data)
         } else {
             int32_t dx = (int32_t)x - (int32_t)last_x;
             int32_t dy = (int32_t)y - (int32_t)last_y;
-            if ((dx * dx + dy * dy) <= (70 * 70)) {
-                last_x = (int16_t)((last_x + x) / 2);
-                last_y = (int16_t)((last_y + y) / 2);
+            if ((dx * dx + dy * dy) <= (80 * 80)) {
+                last_x = (int16_t)((last_x + x * 2) / 3);
+                last_y = (int16_t)((last_y + y * 2) / 3);
             }
         }
         release_cnt = 0U;
@@ -216,9 +216,10 @@ static void Task_UI(void *arg)
     lv_disp_drv_register(&s_disp_drv);
 
     lv_indev_drv_init(&s_indev_drv);
-    s_indev_drv.type         = LV_INDEV_TYPE_POINTER;
-    s_indev_drv.read_cb      = lvgl_touch_read_cb;
-    s_indev_drv.scroll_limit = 24;
+    s_indev_drv.type            = LV_INDEV_TYPE_POINTER;
+    s_indev_drv.read_cb         = lvgl_touch_read_cb;
+    s_indev_drv.scroll_limit    = 18;
+    s_indev_drv.long_press_time = 450;
     lv_indev_drv_register(&s_indev_drv);
 
     ui_app_init(on_calibrate_req, on_cfg_save_req);
