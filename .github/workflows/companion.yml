@@ -1,0 +1,107 @@
+name: Build EnderDeck Companion
+
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: [ main, master ]
+    tags:
+      - 'v*'
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-companion:
+    name: Build Companion (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows
+            os: windows-latest
+          - target: macos
+            os: macos-latest
+          - target: linux
+            os: ubuntu-22.04
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            companion/src-tauri/target
+          key: ${{ runner.os }}-companion-${{ hashFiles('companion/src-tauri/Cargo.toml', 'companion/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-companion-
+
+      - name: Install Linux Tauri dependencies
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libudev-dev pkg-config
+
+      - name: Install Companion npm dependencies
+        working-directory: companion
+        run: npm ci || npm install
+
+      - name: Build Tauri bundle
+        working-directory: companion
+        run: npm run tauri build
+
+      - name: Upload Companion installers as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EnderDeck-Companion-${{ matrix.target }}
+          path: |
+            companion/src-tauri/target/release/bundle/**/*.exe
+            companion/src-tauri/target/release/bundle/**/*.msi
+            companion/src-tauri/target/release/bundle/**/*.dmg
+            companion/src-tauri/target/release/bundle/**/*.deb
+            companion/src-tauri/target/release/bundle/**/*.AppImage
+          if-no-files-found: warn
+
+      - name: Publish rolling latest installers to GitHub Releases
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: EnderDeck Latest Build
+          prerelease: true
+          make_latest: false
+          files: |
+            companion/src-tauri/target/release/bundle/nsis/*.exe
+            companion/src-tauri/target/release/bundle/msi/*.msi
+            companion/src-tauri/target/release/bundle/dmg/*.dmg
+            companion/src-tauri/target/release/bundle/deb/*.deb
+            companion/src-tauri/target/release/bundle/appimage/*.AppImage
+          fail_on_unmatched_files: false
+
+      - name: Publish tagged installers to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            companion/src-tauri/target/release/bundle/nsis/*.exe
+            companion/src-tauri/target/release/bundle/msi/*.msi
+            companion/src-tauri/target/release/bundle/dmg/*.dmg
+            companion/src-tauri/target/release/bundle/deb/*.deb
+            companion/src-tauri/target/release/bundle/appimage/*.AppImage
+          fail_on_unmatched_files: false
+          generate_release_notes: true

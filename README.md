@@ -4,7 +4,9 @@
 
 <h1 align="center">EnderDeck</h1>
 
-[![CI](https://img.shields.io/github/actions/workflow/status/lraton/tft35deck/build.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Build%20Firmware)](https://github.com/lraton/tft35deck/actions/workflows/build.yml)
+[![CI Firmware](https://img.shields.io/github/actions/workflow/status/lraton/tft35deck/build.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Firmware)](https://github.com/lraton/tft35deck/actions/workflows/build.yml)
+[![CI Companion](https://img.shields.io/github/actions/workflow/status/lraton/tft35deck/companion.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Companion)](https://github.com/lraton/tft35deck/actions/workflows/companion.yml)
+[![Releases](https://img.shields.io/github/v/release/lraton/tft35deck?include_prereleases&style=flat-square&color=4ADE80&label=Downloads)](https://github.com/lraton/tft35deck/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3FD975?style=flat-square)](LICENSE)
 [![MCU](https://img.shields.io/badge/MCU-STM32F207VCT6%20%40%20120MHz-38BDF8?style=flat-square&logo=stmicroelectronics&logoColor=white)](boards/tft35_e3_v30_stm32f207vc.json)
 [![RTOS](https://img.shields.io/badge/RTOS-FreeRTOS-A78BFA?style=flat-square)](include/FreeRTOSConfig.h)
@@ -32,14 +34,32 @@
 
 ---
 
+## Desktop Companion App (Windows · macOS · Linux)
+
+The cross-platform **EnderDeck Companion** (built with **Tauri v2 + Rust + React**) runs quietly in your system tray, streams live PC telemetry, syncs **Windows Now Playing** track metadata & progress bar, drives **Windows Core Audio** (Master + Mic + native Media Keys), hosts the local AI Agents HTTP bridge (`http://127.0.0.1:17350`), and lets you configure every TFT setting remotely — including **Startup Page & Subpage** and **remote 5-point touch calibration**.
+
+> Download pre-built binaries (`.bin` firmware + `.exe`/`.msi` Windows, `.dmg` macOS, `.deb`/`.AppImage` Linux) from **[GitHub Releases](https://github.com/lraton/tft35deck/releases)**.
+
+### Windows 11 — Deck Editor & Icon Customization
+![EnderDeck Companion on Windows 11](docs/static/img/companion_windows.png)
+
+### macOS — Remote TFT Settings, Startup Subpage & Touch Calibration
+![EnderDeck Companion on macOS](docs/static/img/companion_macos.png)
+
+### Linux — Serial Bridge, Diagnostics & Permissions
+![EnderDeck Companion on Linux](docs/static/img/companion_linux.png)
+
+---
+
 ## Key Features
 
 - **Vertical Modules + Horizontal Pages:**
   - Swipe vertically (or tap the right-edge pill rail) to switch between **6 modules**: **Deck**, **Telemetry**, **Audio & Music**, **AI Agents**, **Storage**, and **Settings**.
   - Swipe horizontally (or tap the bottom pill dots) to flip pages within each module (e.g., Deck Page 1/2, Audio Faders ↔ Music Player, Agents carousel, SD ↔ USB).
+  - **Blinking Green HUD Link Dot:** Instant visual link indicator next to the top clock (blinking green when `LIVE`, solid red when offline) plus configurable **Startup Page & Subpage**.
 - **Multithreaded FreeRTOS Architecture:**
   - `Task_Hardware` (1 ms): Rotary encoder quadrature decoding, short/long press, buzzer chimes, knob WS2812B LEDs.
-  - `Task_Serial` (10 ms): Non-blocking `USART2` NDJSON link (`115200` baud) to the PC companion app.
+  - `Task_Serial` (10 ms): Mutex-protected, non-blocking `USART2` NDJSON link (`115200` baud) to the PC companion app.
   - `Task_UI` (5 ms): **LVGL 8.4** over 16-bit FSMC 8080 (`480×320`) with persistent 26 px top status bar and 3 non-blocking overlays (Agent Approval Banner, Encoder Volume/Backlight OSD, Notification Toast).
   - `Task_Storage` (5 ms): Hot-plug **read-only** FatFs mounting for **SD card (`0:`)** and **USB-A flash drive (`1:`)** with offline `DECK.TXT` profile loading.
 - **ASCII-Art AI Agent Console:** Full-page horizontal carousel per active agent with monochrome/tinted ASCII logos (**Claude**, **Antigravity**, **Cursor**, **GitHub Copilot**, **Codex**, **Generic**), live model/uptime metadata, and large **CONFIRM / DENY** buttons.
@@ -80,7 +100,8 @@ flowchart LR
 
 ### Power & PC Connection
 - **Standalone Power:** Connect **+5 V** and **GND** to the 5-pin **`RS232`** header on the back of the board.
-- **PC Data Link:** Connect a 3.3 V / 5 V USB-TTL adapter to `RS232` (`TX ↔ RX`, `RX ↔ TX`, `GND ↔ GND`, `5V ↔ 5V`).
+- **PC Data Link (USB-TTL):** Connect a 3.3 V / 5 V USB-TTL adapter to `RS232` (`TX ↔ RX`, `RX ↔ TX`, `GND ↔ GND`, `5V ↔ 5V`).
+- **Using an ESP32 as a USB-TTL Bridge:** Tie `EN` (or `RST`) to `GND` on the ESP32 to hold the MCU in reset, and wire **straight** (`TFT TX → ESP32 TX0`, `TFT RX → ESP32 RX0`, `GND → GND`).
 
 ---
 

@@ -90,6 +90,8 @@ typedef struct {
     uint8_t       ui_style; /* 0 = Rounded, 1 = Flat, 2 = Minimal */
     uint8_t       dim_timeout_idx; /* 0 = Off, 1 = 60s, 2 = 180s, 3 = 300s */
     uint8_t       baud_idx; /* 0 = 115200, 1 = 230400 */
+    uint8_t       start_mod; /* 0..5 startup module */
+    uint8_t       start_page; /* 0..1 startup subpage */
     bool          led_enabled;
     uint8_t       led_test; /* 0=Auto, 1=Red, 2=Green, 3=Blue, 4=Off */
     bool          beep_master;
@@ -126,8 +128,11 @@ void app_state_adjust_volume(int16_t delta);
 void app_state_toggle_mute(void);
 void app_state_toggle_mic(void);
 void app_state_toggle_play(void);
+void app_state_set_media_playing(bool playing);
 void app_state_set_brightness(uint8_t pct);
 void app_state_toggle_enc_mode(void);
+void app_state_set_start_mod(uint8_t mod);
+void app_state_set_start_page(uint8_t page);
 
 void app_state_set_device_settings(bool led_en, uint8_t led_test,
                                    bool beep_master, bool beep_touch,

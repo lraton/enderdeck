@@ -10,13 +10,15 @@ pub fn start_telemetry_worker(state: SharedState) {
         let mut sys = System::new_all();
         let mut networks = Networks::new_with_refreshed_list();
         let mut disks = Disks::new_with_refreshed_list();
+        let mut last_track_pkt = String::new();
+        let mut track_tick: u32 = 0;
 
         loop {
             thread::sleep(Duration::from_secs(1));
             sys.refresh_cpu_usage();
             sys.refresh_memory();
-            networks.refresh();
-            disks.refresh();
+            networks.refresh(true);
+            disks.refresh(true);
 
             let cpu = sys.global_cpu_usage().round().clamp(0.0, 100.0) as u8;
             let total_mem = sys.total_memory().max(1);
@@ -46,8 +48,29 @@ pub fn start_telemetry_worker(state: SharedState) {
             let hm = now.format("%H:%M").to_string();
             let dt = now.format("%a %d %b").to_string();
 
+            let track_pkt = if let Some(np) = crate::media_session::get_now_playing() {
+                json!({
+                    "t": "track",
+                    "title": np.title,
+                    "artist": np.artist,
+                    "pct": np.pct,
+                    "play": if np.playing { 1 } else { 0 }
+                })
+                .to_string()
+            } else {
+                json!({
+                    "t": "track",
+                    "title": "No Track Playing",
+                    "artist": "EnderDeck Media",
+                    "pct": 0,
+                    "play": 0
+                })
+                .to_string()
+            };
+            track_tick = track_tick.wrapping_add(1);
+
             let mut guard = state.lock().unwrap();
-            if guard.status.connected {
+            if guard.status.connected && guard.tx_queue.len() < 24 {
                 let sys_pkt = json!({
                     "t": "sys",
                     "cpu": cpu,
@@ -68,6 +91,12 @@ pub fn start_telemetry_worker(state: SharedState) {
                 .to_string();
                 guard.tx_queue.push(sys_pkt);
                 guard.tx_queue.push(time_pkt);
+                if track_pkt != last_track_pkt || (track_tick % 3 == 0) {
+                    last_track_pkt = track_pkt.clone();
+                    guard.tx_queue.push(track_pkt);
+                }
+            } else if !guard.status.connected {
+                last_track_pkt.clear();
             }
         }
     });

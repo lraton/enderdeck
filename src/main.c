@@ -223,6 +223,7 @@ static void Task_UI(void *arg)
     lv_indev_drv_register(&s_indev_drv);
 
     protocol_set_cfg_save_cb(on_cfg_save_req);
+    protocol_set_cal_cb(on_calibrate_req);
     ui_app_init(on_calibrate_req, on_cfg_save_req);
 
     for (;;) {
@@ -249,6 +250,8 @@ static void Task_UI(void *arg)
             s_cfg.dim_timeout_idx = save_st.dim_timeout_idx;
             s_cfg.baud_idx        = save_st.baud_idx;
             s_cfg.enc_mode        = save_st.enc_mode;
+            s_cfg.start_mod       = save_st.start_mod;
+            s_cfg.start_page      = save_st.start_page;
             (void)device_cfg_save(&s_cfg);
         }
 
@@ -332,6 +335,8 @@ int main(void)
     s_cfg.dim_timeout_idx = 0U;
     s_cfg.baud_idx        = 0U;
     s_cfg.enc_mode        = 0U;
+    s_cfg.start_mod       = 0U;
+    s_cfg.start_page      = 0U;
     s_cfg.fw_build_id     = 0U;
     touch_get_calibration(&s_cfg.touch_cal);
 
@@ -360,10 +365,13 @@ int main(void)
     led_set_enabled(s_cfg.led_enabled != 0U);
 
     app_state_init(s_cfg.brightness);
+    serial_init_rtos();
     app_state_set_device_settings(s_cfg.led_enabled != 0U, 0U,
                                   s_cfg.beep_master != 0U, s_cfg.beep_touch != 0U,
                                   s_cfg.beep_encoder != 0U, s_cfg.beep_alert != 0U);
     app_state_set_appearance_and_power(s_cfg.ui_style, s_cfg.dim_timeout_idx, s_cfg.baud_idx);
+    app_state_set_start_mod(s_cfg.start_mod);
+    app_state_set_start_page(s_cfg.start_page);
     if (s_cfg.enc_mode != 0U) { app_state_toggle_enc_mode(); }
     s_last_activity_ms = HAL_GetTick();
     buzzer_play(BUZZ_CONFIRM);

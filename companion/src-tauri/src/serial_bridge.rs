@@ -1,15 +1,32 @@
-use crate::actions::{execute_deck_action, set_system_volume, trigger_media};
+use crate::actions::{execute_deck_action, set_mic_volume, set_system_volume, trigger_media};
 use crate::state::{save_config, SharedState};
 use serde_json::Value;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::thread;
 use std::time::{Duration, Instant};
+
+fn write_packet(port: &mut Box<dyn serialport::SerialPort>, data: &[u8]) -> bool {
+    for attempt in 0..2 {
+        match port.write_all(data) {
+            Ok(()) => return true,
+            Err(ref e)
+                if attempt == 0
+                    && matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::Interrupted) =>
+            {
+                thread::sleep(Duration::from_millis(5));
+            }
+            Err(_) => return false,
+        }
+    }
+    false
+}
 
 pub fn start_serial_worker(state: SharedState) {
     thread::spawn(move || loop {
         let (preferred, baud) = {
             let mut guard = state.lock().unwrap();
             guard.reconnect_requested = false;
+            guard.tx_queue.clear();
             let ports: Vec<String> = serialport::available_ports()
                 .map(|list| list.into_iter().map(|p| p.port_name).collect())
                 .unwrap_or_default();
@@ -27,73 +44,126 @@ pub fn start_serial_worker(state: SharedState) {
 
         let mut connected_any = false;
         for port_name in candidates {
+            if state.lock().unwrap().reconnect_requested {
+                break;
+            }
             if try_port_session(&state, &port_name, baud) {
                 connected_any = true;
                 break;
             }
         }
 
-        if !connected_any {
-            thread::sleep(Duration::from_millis(1200));
-        }
+        thread::sleep(Duration::from_millis(if connected_any { 150 } else { 800 }));
     });
 }
 
 fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
     let Ok(mut port) = serialport::new(port_name, baud)
-        .timeout(Duration::from_millis(80))
+        .timeout(Duration::from_millis(50))
         .open()
     else {
         return false;
     };
 
-    let _ = port.write_all(b"{\"t\":\"hb\"}\n{\"t\":\"cfg_get\"}\n");
-    let _ = port.flush();
+    {
+        let mut guard = state.lock().unwrap();
+        guard.tx_queue.clear();
+    }
 
-    let Ok(read_port) = port.try_clone() else {
+    if !write_packet(&mut port, b"{\"t\":\"hb\"}\n{\"t\":\"cfg_get\"}\n") {
         return false;
-    };
-    let mut reader = BufReader::new(read_port);
-    let mut line = String::new();
+    }
+
+    let session_start = Instant::now();
+    let mut last_rx = Instant::now();
     let mut last_hb = Instant::now();
     let mut verified_enderdeck = false;
+    let mut synced_cfg = false;
+
+    let mut last_master: Option<(u8, bool)> = None;
+    let mut last_mic: Option<(Option<u8>, bool)> = None;
+
+    let mut rx_buf: Vec<u8> = Vec::with_capacity(512);
+    let mut chunk = [0u8; 256];
 
     loop {
         if state.lock().unwrap().reconnect_requested {
             break;
         }
 
-        // Flush outgoing queue
+        if !verified_enderdeck && session_start.elapsed() >= Duration::from_secs(3) {
+            break;
+        }
+
+        if verified_enderdeck && last_rx.elapsed() >= Duration::from_secs(12) {
+            break;
+        }
+
         let pending: Vec<String> = {
             let mut guard = state.lock().unwrap();
             std::mem::take(&mut guard.tx_queue)
         };
         for pkt in pending {
-            if port.write_all(pkt.as_bytes()).is_err() || port.write_all(b"\n").is_err() {
+            if !write_packet(&mut port, pkt.as_bytes()) || !write_packet(&mut port, b"\n") {
                 return verified_enderdeck;
             }
         }
-        let _ = port.flush();
 
         if last_hb.elapsed() >= Duration::from_secs(2) {
-            if port.write_all(b"{\"t\":\"hb\"}\n").is_err() {
+            if !write_packet(&mut port, b"{\"t\":\"hb\"}\n") {
                 return verified_enderdeck;
             }
             last_hb = Instant::now();
         }
 
-        line.clear();
-        match reader.read_line(&mut line) {
-            Ok(0) => break,
-            Ok(_) => {
-                let trimmed = line.trim();
-                if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
-                    if handle_rx_packet(state, port_name, &v) {
-                        verified_enderdeck = true;
+        match port.read(&mut chunk) {
+            Ok(0) => {}
+            Ok(n) => {
+                rx_buf.extend_from_slice(&chunk[..n]);
+                if rx_buf.len() > 4096 {
+                    rx_buf.clear();
+                    continue;
+                }
+
+                let mut pending_master: Option<(u8, bool)> = None;
+                let mut pending_mic: Option<(Option<u8>, bool)> = None;
+
+                while let Some(nl_pos) = rx_buf.iter().position(|&b| b == b'\n') {
+                    let line_bytes: Vec<u8> = rx_buf.drain(..=nl_pos).collect();
+                    if let Ok(line_str) = std::str::from_utf8(&line_bytes) {
+                        let trimmed = line_str.trim();
+                        if !trimmed.is_empty() {
+                            if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
+                                if handle_rx_packet(
+                                    state,
+                                    port_name,
+                                    &v,
+                                    &mut synced_cfg,
+                                    &mut pending_master,
+                                    &mut pending_mic,
+                                ) {
+                                    verified_enderdeck = true;
+                                    last_rx = Instant::now();
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if let Some(m) = pending_master {
+                    if Some(m) != last_master {
+                        set_system_volume(m.0, m.1);
+                        last_master = Some(m);
+                    }
+                }
+                if let Some(m) = pending_mic {
+                    if Some(m) != last_mic {
+                        set_mic_volume(m.0, m.1);
+                        last_mic = Some(m);
                     }
                 }
             }
-            Err(ref e) if e.kind() == std::io::ErrorKind::TimedOut => {}
+            Err(ref e) if e.kind() == ErrorKind::TimedOut => {}
             Err(_) => break,
         }
     }
@@ -101,18 +171,39 @@ fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
     verified_enderdeck
 }
 
-fn handle_rx_packet(state: &SharedState, port_name: &str, v: &Value) -> bool {
+fn handle_rx_packet(
+    state: &SharedState,
+    port_name: &str,
+    v: &Value,
+    synced_cfg: &mut bool,
+    pending_master: &mut Option<(u8, bool)>,
+    pending_mic: &mut Option<(Option<u8>, bool)>,
+) -> bool {
     let t = v.get("t").and_then(|x| x.as_str()).unwrap_or("");
-    match t {
-        "hello" => {
-            let mut guard = state.lock().unwrap();
-            guard.status.connected = true;
-            guard.status.port = Some(port_name.to_string());
+    let recognized = matches!(
+        t,
+        "hello" | "cfg_sync" | "btn" | "vol_set" | "mix_set" | "media" | "agent_resp"
+    );
+    if !recognized {
+        return false;
+    }
+
+    {
+        let mut guard = state.lock().unwrap();
+        guard.status.connected = true;
+        guard.status.port = Some(port_name.to_string());
+        if t == "hello" {
             guard.status.fw_version = v.get("fw").and_then(|x| x.as_str()).map(|s| s.to_string());
-            guard.tx_queue.push("{\"t\":\"cfg_get\"}".to_string());
-            true
+            if !*synced_cfg {
+                guard.tx_queue.push("{\"t\":\"cfg_get\"}".to_string());
+            }
         }
+    }
+
+    match t {
+        "hello" => true,
         "cfg_sync" => {
+            *synced_cfg = true;
             let mut guard = state.lock().unwrap();
             if let Some(b) = v.get("bright").and_then(|x| x.as_u64()) {
                 guard.config.tft.bright = b as u8;
@@ -144,6 +235,12 @@ fn handle_rx_packet(state: &SharedState, port_name: &str, v: &Value) -> bool {
             if let Some(x) = v.get("knob").and_then(|x| x.as_u64()) {
                 guard.config.tft.knob = x as u8;
             }
+            if let Some(x) = v.get("start_mod").and_then(|x| x.as_u64()) {
+                guard.config.tft.start_mod = (x as u8).min(5);
+            }
+            if let Some(x) = v.get("start_page").and_then(|x| x.as_u64()) {
+                guard.config.tft.start_page = (x as u8).min(1);
+            }
             save_config(&guard.config);
             true
         }
@@ -167,7 +264,22 @@ fn handle_rx_packet(state: &SharedState, port_name: &str, v: &Value) -> bool {
         "vol_set" => {
             let vol = v.get("v").and_then(|x| x.as_u64()).unwrap_or(50) as u8;
             let muted = v.get("m").and_then(|x| x.as_u64()).unwrap_or(0) != 0;
-            set_system_volume(vol, muted);
+            *pending_master = Some((vol, muted));
+            if let Some(mic) = v.get("mic").and_then(|x| x.as_u64()) {
+                let prev_vol = pending_mic.and_then(|p| p.0);
+                *pending_mic = Some((prev_vol, mic != 0));
+            }
+            true
+        }
+        "mix_set" => {
+            let ch = v.get("ch").and_then(|x| x.as_u64()).unwrap_or(0);
+            let vol = v.get("v").and_then(|x| x.as_u64()).unwrap_or(50) as u8;
+            let muted = v.get("m").and_then(|x| x.as_u64()).unwrap_or(0) != 0;
+            if ch == 0 {
+                *pending_master = Some((vol, muted));
+            } else if ch == 1 {
+                *pending_mic = Some((Some(vol), muted));
+            }
             true
         }
         "media" => {

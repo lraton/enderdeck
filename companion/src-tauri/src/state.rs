@@ -28,6 +28,10 @@ pub struct TftSettings {
     pub dim: u8,
     pub knob: u8,
     pub baud: u8,
+    #[serde(default)]
+    pub start_mod: u8,
+    #[serde(default)]
+    pub start_page: u8,
 }
 
 impl Default for TftSettings {
@@ -44,6 +48,8 @@ impl Default for TftSettings {
             dim: 0,
             knob: 0,
             baud: 0,
+            start_mod: 0,
+            start_page: 0,
         }
     }
 }

@@ -28,6 +28,8 @@ const DEFAULT_CFG: CompanionConfig = {
     dim: 0,
     knob: 0,
     baud: 0,
+    start_mod: 0,
+    start_page: 0,
   },
   buttons: [
     { page: 0, index: 0, id: "browser", label: "Browser", color: 0x38bdf8, action_type: "url", action_value: "https://google.com" },
@@ -108,6 +110,11 @@ export async function apiSyncAllButtons(): Promise<void> {
 export async function apiApplyTft(tft: TftSettings, saveFlash: boolean): Promise<void> {
   if (!isTauri()) return;
   return invoke("apply_tft_settings", { tft, saveFlash });
+}
+
+export async function apiTriggerCalibrate(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke("trigger_touch_calibrate");
 }
 
 export async function apiSendTestAgent(kind: string, name: string): Promise<void> {

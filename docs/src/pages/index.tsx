@@ -1,10 +1,38 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Link from '@docusaurus/Link';
+import useBaseUrl from '@docusaurus/useBaseUrl';
 import Layout from '@theme/Layout';
 import DeckPreview from '../components/DeckPreview';
 import styles from './index.module.css';
 
+const OS_VIEWS = [
+  {
+    id: 'windows',
+    label: 'Windows 11',
+    img: '/img/companion_windows.png',
+    caption: 'Native Core Audio (Master + Mic), Windows Media Session Now Playing, and 16-key Deck Editor.',
+  },
+  {
+    id: 'macos',
+    label: 'macOS',
+    img: '/img/companion_macos.png',
+    caption: 'Remote TFT Settings, Startup Page & Subpage selector, WS2812B halo, and 5-Point Touch Calibration.',
+  },
+  {
+    id: 'linux',
+    label: 'Linux',
+    img: '/img/companion_linux.png',
+    caption: 'Automatic dialout/udev, playerctl, and pactl diagnostics with XDG tray autostart.',
+  },
+] as const;
+
 export default function Home(): JSX.Element {
+  const [osTab, setOsTab] = useState<'windows' | 'macos' | 'linux'>('windows');
+  const winImg = useBaseUrl('/img/companion_windows.png');
+  const macImg = useBaseUrl('/img/companion_macos.png');
+  const linImg = useBaseUrl('/img/companion_linux.png');
+  const activeView = OS_VIEWS.find((v) => v.id === osTab) ?? OS_VIEWS[0];
+  const activeImg = osTab === 'windows' ? winImg : osTab === 'macos' ? macImg : linImg;
   return (
     <Layout
       title="EnderDeck"
@@ -154,7 +182,55 @@ export default function Home(): JSX.Element {
 
       <section className={styles.sectionScreen}>
         <div className={styles.container}>
-          <div className={styles.sectionKicker}>03 / DOCUMENTATION</div>
+          <div className={styles.companionHeader}>
+            <div>
+              <div className={styles.sectionKicker}>03 / COMPANION APP</div>
+              <h2 className={styles.sectionH2}>Native desktop tray app for every OS</h2>
+              <p className={styles.lead}>
+                Configure all 16 Deck buttons, tune backlight, buzzers, and startup subpage, stream
+                Now Playing track progress, and launch 5-point calibration straight from your desktop.
+              </p>
+            </div>
+            <div className={styles.companionActions}>
+              <div className={styles.osSwitcher} role="tablist" aria-label="Companion OS previews">
+                {OS_VIEWS.map((view) => (
+                  <button
+                    key={view.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={osTab === view.id}
+                    className={`${styles.osTab} ${osTab === view.id ? styles.osTabActive : ''}`}
+                    onClick={() => setOsTab(view.id)}
+                  >
+                    {view.label}
+                  </button>
+                ))}
+              </div>
+              <a
+                className={styles.btnPrimary}
+                href="https://github.com/lraton/tft35deck/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Download Releases <span aria-hidden="true">→</span>
+              </a>
+            </div>
+          </div>
+
+          <div className={styles.companionStage}>
+            <img
+              className={styles.companionFrame}
+              src={activeImg}
+              alt={`EnderDeck Companion on ${activeView.label}`}
+            />
+            <p className={styles.companionCaption}>{activeView.caption}</p>
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.sectionScreen}>
+        <div className={styles.container}>
+          <div className={styles.sectionKicker}>04 / DOCUMENTATION</div>
           <h2 className={styles.sectionTitle}>Start where you need</h2>
           <div className={styles.linkGrid}>
             <Link className={styles.linkCard} to="/docs/quickstart">

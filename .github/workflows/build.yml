@@ -1,5 +1,8 @@
 name: Build EnderDeck Firmware
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ main, master ]
@@ -69,6 +72,17 @@ jobs:
           name: BIGTREE_TFT35_V3.0_E3.EnderDeck
           path: build_out/BIGTREE_TFT35_V3.0_E3.EnderDeck.bin
           if-no-files-found: error
+
+      - name: Publish rolling latest build to GitHub Releases
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: EnderDeck Latest Build
+          prerelease: true
+          make_latest: false
+          files: build_out/BIGTREE_TFT35_V3.0_E3.EnderDeck.bin
+          generate_release_notes: false
 
       - name: Publish GitHub Release on tag
         if: startsWith(github.ref, 'refs/tags/v')

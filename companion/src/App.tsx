@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Crosshair,
   Download,
   Grid2X2,
   RefreshCw,
@@ -23,6 +24,7 @@ import {
   apiGetDiagnostics,
   apiGetStatus,
   apiSendTestAgent,
+  apiTriggerCalibrate,
   apiSetAutostart,
   apiSetSerial,
   apiSyncAllButtons,
@@ -571,6 +573,53 @@ export default function App() {
                     ]}
                   />
                 </div>
+
+                <div className="field">
+                  <span>Startup Page</span>
+                  <Segmented
+                    value={cfg.tft.start_mod ?? 0}
+                    onChange={(v) => updateTft({ start_mod: v, start_page: 0 })}
+                    options={[
+                      { value: 0, label: "Deck" },
+                      { value: 1, label: "Telem" },
+                      { value: 2, label: "Audio" },
+                      { value: 3, label: "Agents" },
+                      { value: 4, label: "Storage" },
+                      { value: 5, label: "Settings" },
+                    ]}
+                  />
+                </div>
+
+                {[0, 2, 4, 5].includes(cfg.tft.start_mod ?? 0) && (
+                  <div className="field">
+                    <span>Startup Subpage</span>
+                    <Segmented
+                      value={cfg.tft.start_page ?? 0}
+                      onChange={(v) => updateTft({ start_page: v })}
+                      options={
+                        (cfg.tft.start_mod ?? 0) === 0
+                          ? [
+                              { value: 0, label: "Page 1 (Apps)" },
+                              { value: 1, label: "Page 2 (Dev)" },
+                            ]
+                          : (cfg.tft.start_mod ?? 0) === 2
+                            ? [
+                                { value: 0, label: "Mixer" },
+                                { value: 1, label: "Media Player" },
+                              ]
+                            : (cfg.tft.start_mod ?? 0) === 4
+                              ? [
+                                  { value: 0, label: "SD Card" },
+                                  { value: 1, label: "USB Drive" },
+                                ]
+                              : [
+                                  { value: 0, label: "Display & Buzzer" },
+                                  { value: 1, label: "System & Flash" },
+                                ]
+                      }
+                    />
+                  </div>
+                )}
               </section>
 
               <section className="card">
@@ -624,6 +673,16 @@ export default function App() {
             </div>
 
             <div className="action-bar">
+              <button
+                className="btn-sec btn-lg"
+                disabled={!status.connected}
+                onClick={async () => {
+                  await apiTriggerCalibrate();
+                  notify("5-point touch calibration started on TFT35");
+                }}
+              >
+                <Crosshair size={16} /> 5-Point Touch Calibrate
+              </button>
               <button
                 className="btn-sec btn-lg"
                 onClick={async () => {

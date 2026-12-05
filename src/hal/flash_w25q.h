@@ -20,7 +20,9 @@ typedef struct {
     uint8_t  dim_timeout_idx; /* 0=Off, 1=60s, 2=180s, 3=300s */
     uint8_t  baud_idx;        /* 0=115200, 1=230400 */
     uint8_t  enc_mode;        /* 0=Volume, 1=Backlight */
-    uint8_t  reserved[3];
+    uint8_t  start_mod;       /* 0..5 startup module */
+    uint8_t  start_page;      /* 0..1 startup subpage */
+    uint8_t  reserved[1];
     uint32_t fw_build_id;
     touch_cal_t touch_cal;
     uint32_t crc32;

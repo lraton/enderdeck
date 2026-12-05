@@ -10,10 +10,16 @@
 #include <ctype.h>
 
 static void (*s_proto_cfg_save_cb)(void) = NULL;
+static void (*s_proto_cal_cb)(void) = NULL;
 
 void protocol_set_cfg_save_cb(void (*cb)(void))
 {
     s_proto_cfg_save_cb = cb;
+}
+
+void protocol_set_cal_cb(void (*cb)(void))
+{
+    s_proto_cal_cb = cb;
 }
 
 static const char *find_key(const char *json, const char *key)
@@ -119,10 +125,14 @@ void protocol_process_line(const char *line, uint32_t now_ms)
     } else if (strcmp(type, "track") == 0) {
         char title[32] = {0}, artist[24] = {0};
         int32_t pct = 0;
+        bool play = false;
         (void)json_get_str(line, "title", title, sizeof(title));
         (void)json_get_str(line, "artist", artist, sizeof(artist));
         (void)json_get_int(line, "pct", &pct);
         app_state_set_track(title, artist, (uint8_t)pct);
+        if (json_get_bool(line, "play", &play)) {
+            app_state_set_media_playing(play);
+        }
     } else if (strcmp(type, "vol") == 0) {
         int32_t v = 50;
         bool m = false, mic = false, play = true;
@@ -183,6 +193,8 @@ void protocol_process_line(const char *line, uint32_t now_ms)
         int32_t dim    = st.dim_timeout_idx;
         int32_t knob   = st.enc_mode;
         int32_t lmode  = (int32_t)led_get_mode();
+        int32_t start_m = st.start_mod;
+        int32_t start_p = st.start_page;
         bool led_en = st.led_enabled;
         bool bm = st.beep_master, bt = st.beep_touch, be = st.beep_encoder, ba = st.beep_alert;
         bool save = false;
@@ -211,10 +223,20 @@ void protocol_process_line(const char *line, uint32_t now_ms)
         if (json_get_int(line, "knob", &knob) && ((uint8_t)(knob != 0) != st.enc_mode)) {
             app_state_toggle_enc_mode();
         }
+        if (json_get_int(line, "start_mod", &start_m) && start_m >= 0 && start_m < 6) {
+            app_state_set_start_mod((uint8_t)start_m);
+        }
+        if (json_get_int(line, "start_page", &start_p) && start_p >= 0 && start_p < 2) {
+            app_state_set_start_page((uint8_t)start_p);
+        }
         if (json_get_bool(line, "save", &save) && save && s_proto_cfg_save_cb != NULL) {
             s_proto_cfg_save_cb();
         }
         protocol_send_cfg_sync();
+    } else if (strcmp(type, "cal") == 0) {
+        if (s_proto_cal_cb != NULL) {
+            s_proto_cal_cb();
+        }
     }
 }
 
@@ -231,12 +253,13 @@ void protocol_send_cfg_sync(void)
     snprintf(buf, sizeof(buf),
              "{\"t\":\"cfg_sync\",\"bright\":%u,\"led_en\":%u,\"led_mode\":%u,"
              "\"beep_m\":%u,\"beep_t\":%u,\"beep_e\":%u,\"beep_a\":%u,"
-             "\"style\":%u,\"dim\":%u,\"knob\":%u,\"baud\":%u}",
+             "\"style\":%u,\"dim\":%u,\"knob\":%u,\"baud\":%u,\"start_mod\":%u,\"start_page\":%u}",
              (unsigned)st.brightness, st.led_enabled ? 1U : 0U, (unsigned)led_get_mode(),
              st.beep_master ? 1U : 0U, st.beep_touch ? 1U : 0U,
              st.beep_encoder ? 1U : 0U, st.beep_alert ? 1U : 0U,
              (unsigned)st.ui_style, (unsigned)st.dim_timeout_idx,
-             (unsigned)st.enc_mode, (unsigned)st.baud_idx);
+             (unsigned)st.enc_mode, (unsigned)st.baud_idx,
+             (unsigned)st.start_mod, (unsigned)st.start_page);
     serial_write_line(buf);
 }
 

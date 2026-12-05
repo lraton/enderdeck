@@ -1,13 +1,17 @@
 #include "serial_link.h"
 #include "board_pins.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "semphr.h"
 #include <string.h>
 
 #define RX_RING_SIZE 1024U
 
 static UART_HandleTypeDef huart2;
-static volatile uint8_t  s_rx_ring[RX_RING_SIZE];
-static volatile uint16_t s_rx_head = 0U;
-static volatile uint16_t s_rx_tail = 0U;
+static SemaphoreHandle_t  s_tx_mutex = NULL;
+static volatile uint8_t   s_rx_ring[RX_RING_SIZE];
+static volatile uint16_t  s_rx_head = 0U;
+static volatile uint16_t  s_rx_tail = 0U;
 
 void serial_usart2_irq_handler(void)
 {
@@ -52,6 +56,13 @@ void serial_init(uint32_t baudrate)
     HAL_NVIC_EnableIRQ(USART2_IRQn);
 }
 
+void serial_init_rtos(void)
+{
+    if (s_tx_mutex == NULL) {
+        s_tx_mutex = xSemaphoreCreateMutex();
+    }
+}
+
 bool serial_read_line(char *out, size_t max_len)
 {
     if (out == NULL || max_len < 2U) {
@@ -91,9 +102,28 @@ void serial_write_line(const char *line)
 {
     if (line == NULL) { return; }
     size_t len = strlen(line);
-    if (len > 0U) {
-        (void)HAL_UART_Transmit(&huart2, (uint8_t *)line, (uint16_t)len, 50U);
+    bool locked = false;
+    if (s_tx_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) {
+        if (xSemaphoreTake(s_tx_mutex, pdMS_TO_TICKS(50)) != pdTRUE) {
+            return;
+        }
+        locked = true;
     }
-    uint8_t nl = '\n';
-    (void)HAL_UART_Transmit(&huart2, &nl, 1U, 10U);
+
+    if (len > 0U && len < 255U) {
+        uint8_t buf[256];
+        memcpy(buf, line, len);
+        buf[len] = (uint8_t)'\n';
+        (void)HAL_UART_Transmit(&huart2, buf, (uint16_t)(len + 1U), 50U);
+    } else {
+        if (len > 0U) {
+            (void)HAL_UART_Transmit(&huart2, (uint8_t *)line, (uint16_t)len, 50U);
+        }
+        uint8_t nl = '\n';
+        (void)HAL_UART_Transmit(&huart2, &nl, 1U, 10U);
+    }
+
+    if (locked) {
+        (void)xSemaphoreGive(s_tx_mutex);
+    }
 }

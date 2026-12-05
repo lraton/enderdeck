@@ -75,6 +75,7 @@ static lv_style_t       s_st_btn_pr;
 static lv_style_t       s_st_transp;
 
 /* Top Status Bar */
+static lv_obj_t *s_hud_link_dot = NULL;
 static lv_obj_t *s_hud_clock = NULL;
 static lv_obj_t *s_hud_sub = NULL;
 static lv_obj_t *s_hud_agent_lbl = NULL;
@@ -155,6 +156,7 @@ static lv_obj_t *s_set_sw_led = NULL;
 static lv_obj_t *s_set_style_lbl = NULL;
 static lv_obj_t *s_set_dim_lbl = NULL;
 static lv_obj_t *s_set_baud_lbl = NULL;
+static lv_obj_t *s_set_start_lbl = NULL;
 static lv_obj_t *s_set_heap_lbl = NULL;
 
 /* Overlays */
@@ -608,12 +610,12 @@ static void mix_sld_cb(lv_event_t *e)
     if (ch >= 4U) { return; }
     lv_obj_t *s = lv_event_get_target(e);
     uint8_t v = (uint8_t)lv_slider_get_value(s);
+    app_state_snapshot(&s_ui_snap);
+    if (v == s_ui_snap.vol_ch[ch] && !s_ui_snap.mute_ch[ch]) {
+        return;
+    }
     app_state_set_mixer_ch((uint8_t)ch, v, false);
     protocol_send_mix((uint8_t)ch, v, false);
-    if (ch == 0U || ch == 1U) {
-        app_state_snapshot(&s_ui_snap);
-        protocol_send_vol(s_ui_snap.volume, s_ui_snap.muted, s_ui_snap.mic_muted);
-    }
 }
 
 static void mix_mute_cb(lv_event_t *e)
@@ -626,10 +628,6 @@ static void mix_mute_cb(lv_event_t *e)
     bool next_m = !s_ui_snap.mute_ch[ch];
     app_state_set_mixer_ch((uint8_t)ch, s_ui_snap.vol_ch[ch], next_m);
     protocol_send_mix((uint8_t)ch, s_ui_snap.vol_ch[ch], next_m);
-    if (ch == 0U || ch == 1U) {
-        app_state_snapshot(&s_ui_snap);
-        protocol_send_vol(s_ui_snap.volume, s_ui_snap.muted, s_ui_snap.mic_muted);
-    }
 }
 
 static void media_btn_cb(lv_event_t *e)
@@ -787,6 +785,52 @@ static void set_cal_cb(lv_event_t *e)
     if (s_cal_cb != NULL) { s_cal_cb(); }
 }
 
+typedef struct {
+    uint8_t mod;
+    uint8_t page;
+    const char *label;
+} start_preset_t;
+
+static const start_preset_t s_start_presets[10] = {
+    { MOD_DECK,      0U, "Start: Deck P1" },
+    { MOD_DECK,      1U, "Start: Deck P2" },
+    { MOD_TELEMETRY, 0U, "Start: Telemetry" },
+    { MOD_AUDIO,     0U, "Start: Audio Mix" },
+    { MOD_AUDIO,     1U, "Start: Audio Media" },
+    { MOD_AGENTS,    0U, "Start: Agents" },
+    { MOD_STORAGE,   0U, "Start: Storage SD" },
+    { MOD_STORAGE,   1U, "Start: Storage USB" },
+    { MOD_SETTINGS,  0U, "Start: Settings P1" },
+    { MOD_SETTINGS,  1U, "Start: Settings P2" }
+};
+
+static uint8_t find_start_preset_idx(uint8_t mod, uint8_t page)
+{
+    for (uint8_t i = 0U; i < 10U; i++) {
+        if (s_start_presets[i].mod == mod && s_start_presets[i].page == page) {
+            return i;
+        }
+    }
+    for (uint8_t i = 0U; i < 10U; i++) {
+        if (s_start_presets[i].mod == mod) {
+            return i;
+        }
+    }
+    return 0U;
+}
+
+static void set_start_cb(lv_event_t *e)
+{
+    (void)e;
+    if (s_t_moved) { return; }
+    buzzer_play(BUZZ_TOUCH);
+    app_state_snapshot(&s_ui_snap);
+    uint8_t idx = (uint8_t)((find_start_preset_idx(s_ui_snap.start_mod, s_ui_snap.start_page) + 1U) % 10U);
+    app_state_set_start_mod(s_start_presets[idx].mod);
+    app_state_set_start_page(s_start_presets[idx].page);
+    if (s_cfg_save_cb != NULL) { s_cfg_save_cb(); }
+}
+
 static void build_hud(lv_obj_t *scr)
 {
     lv_obj_t *hud = lv_obj_create(scr);
@@ -800,13 +844,22 @@ static void build_hud(lv_obj_t *scr)
     lv_obj_set_style_pad_all(hud, 0, 0);
     lv_obj_clear_flag(hud, LV_OBJ_FLAG_SCROLLABLE);
 
+    s_hud_link_dot = lv_obj_create(hud);
+    lv_obj_set_pos(s_hud_link_dot, 7, 9);
+    lv_obj_set_size(s_hud_link_dot, 7, 7);
+    lv_obj_set_style_radius(s_hud_link_dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_border_width(s_hud_link_dot, 0, 0);
+    lv_obj_set_style_pad_all(s_hud_link_dot, 0, 0);
+    lv_obj_set_style_bg_color(s_hud_link_dot, C_MUTED, 0);
+    lv_obj_clear_flag(s_hud_link_dot, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+
     s_hud_clock = lv_label_create(hud);
-    lv_obj_set_pos(s_hud_clock, 10, 4);
+    lv_obj_set_pos(s_hud_clock, 19, 4);
     lv_obj_set_style_text_font(s_hud_clock, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(s_hud_clock, C_TEXT, 0);
 
     s_hud_sub = lv_label_create(hud);
-    lv_obj_set_pos(s_hud_sub, 56, 5);
+    lv_obj_set_pos(s_hud_sub, 65, 5);
     lv_obj_set_style_text_font(s_hud_sub, &lv_font_montserrat_12, 0);
 
     lv_obj_t *ag_btn = lv_btn_create(hud);
@@ -1335,20 +1388,25 @@ static void build_mod_settings(lv_obj_t *mod)
     lv_obj_set_style_text_color(h3, C_MUTED, 0);
     lv_obj_set_pos(h3, 14, 12);
 
-    lv_obj_t *sb = make_btn(c3, 14, 42, 190, 48, C_CARD2, C_PURPLE, NULL, set_style_cb, NULL);
+    lv_obj_t *sb = make_btn(c3, 14, 38, 190, 42, C_CARD2, C_PURPLE, NULL, set_style_cb, NULL);
     s_set_style_lbl = lv_label_create(sb);
     lv_obj_set_style_text_font(s_set_style_lbl, &lv_font_montserrat_14, 0);
     lv_obj_center(s_set_style_lbl);
 
-    lv_obj_t *db = make_btn(c3, 14, 104, 190, 48, C_CARD2, C_AMBER, NULL, set_dim_cb, NULL);
+    lv_obj_t *db = make_btn(c3, 14, 88, 190, 42, C_CARD2, C_AMBER, NULL, set_dim_cb, NULL);
     s_set_dim_lbl = lv_label_create(db);
     lv_obj_set_style_text_font(s_set_dim_lbl, &lv_font_montserrat_14, 0);
     lv_obj_center(s_set_dim_lbl);
 
-    lv_obj_t *bb = make_btn(c3, 14, 166, 190, 48, C_CARD2, C_BORDER, NULL, set_baud_cb, NULL);
+    lv_obj_t *bb = make_btn(c3, 14, 138, 190, 42, C_CARD2, C_BORDER, NULL, set_baud_cb, NULL);
     s_set_baud_lbl = lv_label_create(bb);
     lv_obj_set_style_text_font(s_set_baud_lbl, &lv_font_montserrat_14, 0);
     lv_obj_center(s_set_baud_lbl);
+
+    lv_obj_t *stb = make_btn(c3, 14, 188, 190, 42, C_CARD2, C_GREEN, NULL, set_start_cb, NULL);
+    s_set_start_lbl = lv_label_create(stb);
+    lv_obj_set_style_text_font(s_set_start_lbl, &lv_font_montserrat_14, 0);
+    lv_obj_center(s_set_start_lbl);
 
     lv_obj_t *c4 = lv_obj_create(s_set_p1);
     lv_obj_set_pos(c4, 233, 6);
@@ -1475,7 +1533,9 @@ void ui_app_init(ui_cal_cb_t on_calibrate, ui_cfg_save_cb_t on_cfg_save)
     build_mod_settings(s_mods[MOD_SETTINGS]);
     build_overlays(scr);
 
-    jump_to_module(MOD_DECK);
+    uint8_t boot_mod = (s_ui_snap.start_mod < MOD_COUNT) ? s_ui_snap.start_mod : MOD_DECK;
+    jump_to_module((ui_mod_t)boot_mod);
+    set_mod_hor_page((ui_mod_t)boot_mod, s_ui_snap.start_page);
     s_last_rev = 0U;
     ui_app_tick(HAL_GetTick());
 }
@@ -1762,9 +1822,11 @@ static void sync_ui_from_state(const app_state_t *st, uint32_t now_ms)
             sync_sw(s_set_sw_led, st->led_enabled);
             static const char *style_names[3] = { "Style: Rounded", "Style: Flat", "Style: Minimal" };
             static const char *dim_names[4]   = { "Auto-Dim: Off", "Auto-Dim: 60s", "Auto-Dim: 180s", "Auto-Dim: 300s" };
+            uint8_t sp_idx = find_start_preset_idx(st->start_mod, st->start_page);
             lv_label_set_text_static(s_set_style_lbl, style_names[st->ui_style % 3U]);
             lv_label_set_text_static(s_set_dim_lbl,   dim_names[st->dim_timeout_idx % 4U]);
             lv_label_set_text_static(s_set_baud_lbl,  (st->baud_idx == 1U) ? "Serial: 230400" : "Serial: 115200");
+            lv_label_set_text_static(s_set_start_lbl, s_start_presets[sp_idx].label);
 
             lv_mem_monitor_t mon;
             lv_mem_monitor(&mon);
@@ -1811,6 +1873,17 @@ void ui_app_tick(uint32_t now_ms)
         s_last_sec = sec;
         app_state_snapshot(&s_ui_snap);
         sync_ui_from_state(&s_ui_snap, now_ms);
+    }
+
+    static uint32_t s_last_dot_ms = 0U;
+    if (s_hud_link_dot != NULL && (now_ms - s_last_dot_ms) >= 300U) {
+        s_last_dot_ms = now_ms;
+        if (s_ui_snap.pc_connected) {
+            bool on = ((now_ms / 650U) & 1U) == 0U;
+            lv_obj_set_style_bg_color(s_hud_link_dot, on ? C_GREEN : lv_color_hex(0x14532D), 0);
+        } else {
+            lv_obj_set_style_bg_color(s_hud_link_dot, lv_color_hex(0x6E242B), 0);
+        }
     }
 
     if (s_ov_osd != NULL && !lv_obj_has_flag(s_ov_osd, LV_OBJ_FLAG_HIDDEN)) {

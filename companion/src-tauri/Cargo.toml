@@ -23,3 +23,13 @@ chrono = "0.4"
 tiny_http = "0.12"
 open = "5"
 dirs = "5"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+  "Foundation",
+  "Media_Control",
+  "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
+  "Win32_System_Com",
+  "Win32_UI_Input_KeyboardAndMouse",
+] }

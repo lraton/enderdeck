@@ -809,6 +809,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-autostart",
  "tiny_http",
+ "windows 0.62.2",
 ]
 
 [[package]]

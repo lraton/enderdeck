@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 void protocol_set_cfg_save_cb(void (*cb)(void));
+void protocol_set_cal_cb(void (*cb)(void));
 void protocol_process_line(const char *line, uint32_t now_ms);
 
 void protocol_send_hello(void);

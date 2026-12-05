@@ -20,6 +20,8 @@ export interface TftSettings {
   dim: number;
   knob: number;
   baud: number;
+  start_mod: number;
+  start_page: number;
 }
 
 export interface CompanionConfig {

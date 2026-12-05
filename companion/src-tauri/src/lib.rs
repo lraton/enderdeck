@@ -1,5 +1,6 @@
 mod actions;
 mod agents_http;
+mod media_session;
 mod permissions;
 mod serial_bridge;
 mod state;
@@ -107,11 +108,19 @@ fn apply_tft_settings(state: State<SharedState>, tft: TftSettings, save_flash: b
         "style": tft.style,
         "dim": tft.dim,
         "knob": tft.knob,
+        "start_mod": tft.start_mod,
+        "start_page": tft.start_page,
         "save": save_flash
     })
     .to_string();
     guard.tx_queue.push(pkt);
     save_config(&guard.config);
+}
+
+#[tauri::command]
+fn trigger_touch_calibrate(state: State<SharedState>) {
+    let mut guard = state.lock().unwrap();
+    guard.tx_queue.push("{\"t\":\"cal\"}".to_string());
 }
 
 #[tauri::command]
@@ -159,9 +168,13 @@ pub fn run() {
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &reconn, &quit])?;
 
-            let _tray = TrayIconBuilder::new()
+            let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("EnderDeck Companion")
+                .tooltip("EnderDeck Companion");
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+            let _tray = tray_builder
                 .on_menu_event(|app, ev| match ev.id.as_ref() {
                     "show" => {
                         if let Some(w) = app.get_webview_window("main") {
@@ -195,6 +208,7 @@ pub fn run() {
             update_deck_button,
             sync_all_buttons,
             apply_tft_settings,
+            trigger_touch_calibrate,
             send_test_agent
         ])
         .run(tauri::generate_context!())

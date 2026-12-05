@@ -68,6 +68,8 @@ void app_state_init(uint8_t initial_brightness)
     s_state.ui_style        = 0U;
     s_state.dim_timeout_idx = 0U;
     s_state.baud_idx        = 0U;
+    s_state.start_mod       = 0U;
+    s_state.start_page      = 0U;
     s_state.led_enabled     = true;
     s_state.led_test        = 0U;
     s_state.beep_master     = true;
@@ -296,6 +298,32 @@ void app_state_set_appearance_and_power(uint8_t ui_style, uint8_t dim_idx, uint8
     s_state.dim_timeout_idx = (dim_idx > 3U) ? 0U : dim_idx;
     s_state.baud_idx        = (baud_idx > 1U) ? 0U : baud_idx;
     s_state.rev++;
+    unlock();
+}
+
+void app_state_set_start_mod(uint8_t mod)
+{
+    lock();
+    s_state.start_mod = (mod >= 6U) ? 0U : mod;
+    s_state.rev++;
+    unlock();
+}
+
+void app_state_set_start_page(uint8_t page)
+{
+    lock();
+    s_state.start_page = (page != 0U) ? 1U : 0U;
+    s_state.rev++;
+    unlock();
+}
+
+void app_state_set_media_playing(bool playing)
+{
+    lock();
+    if (s_state.media_playing != playing) {
+        s_state.media_playing = playing;
+        s_state.rev++;
+    }
     unlock();
 }
 

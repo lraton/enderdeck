@@ -22,6 +22,7 @@ companion/build/
 companion/target/
 companion/.venv/
 companion/src-tauri/target/
+companion/src-tauri/gen/schemas/
 
 # Docusaurus Documentation Site
 docs/node_modules/
