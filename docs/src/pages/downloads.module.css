@@ -1,0 +1,184 @@
+.page {
+  padding: 3.5rem 0 5rem;
+}
+
+.container {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+.header {
+  max-width: 680px;
+  margin-bottom: 3.5rem;
+}
+
+.kicker {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  color: var(--ed-accent);
+  margin-bottom: 0.5rem;
+}
+
+.title {
+  font-size: clamp(2rem, 4vw, 2.9rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ed-text);
+  margin: 0 0 0.75rem;
+}
+
+.subtitle {
+  color: var(--ed-muted);
+  font-size: 1.02rem;
+  line-height: 1.6;
+  margin: 0 0 1.5rem;
+}
+
+.headerActions {
+  display: flex;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.section {
+  margin-bottom: 3.25rem;
+}
+
+.sectionTitle {
+  color: var(--ed-text);
+  margin: 0 0 1.25rem;
+  font-size: 1.55rem;
+}
+
+.fwCard {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2rem;
+  flex-wrap: wrap;
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-border);
+  border-radius: 14px;
+  padding: 1.6rem;
+}
+
+.fwInfo {
+  max-width: 680px;
+}
+
+.fwInfo h3 {
+  color: var(--ed-text);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 1.05rem;
+  margin: 0.5rem 0;
+}
+
+.fwInfo p {
+  color: var(--ed-muted);
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+
+.fwActions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.badge {
+  display: inline-block;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  background: var(--ed-accent-soft);
+  color: var(--ed-accent);
+  border: 1px solid var(--ed-accent);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.25rem;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-border);
+  border-radius: 14px;
+  padding: 1.5rem;
+}
+
+.osTag {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.74rem;
+  color: var(--ed-accent);
+  margin-bottom: 0.4rem;
+}
+
+.card h3 {
+  color: var(--ed-text);
+  margin: 0 0 0.85rem;
+  font-size: 1.15rem;
+}
+
+.card ul {
+  margin: 0 0 1.4rem;
+  padding-left: 1.15rem;
+  color: var(--ed-muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  flex: 1;
+}
+
+.btnPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--ed-accent);
+  color: var(--ed-accent-fg) !important;
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 0.68rem 1.25rem;
+  border-radius: 8px;
+  text-decoration: none !important;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.btnPrimary:hover {
+  background: var(--ed-accent-hover);
+  transform: translateY(-1px);
+}
+
+.btnGhost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ed-border-strong);
+  background: var(--ed-surface-2);
+  color: var(--ed-text) !important;
+  font-weight: 500;
+  font-size: 0.9rem;
+  padding: 0.68rem 1.25rem;
+  border-radius: 8px;
+  text-decoration: none !important;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.btnGhost:hover {
+  border-color: var(--ed-accent);
+  color: var(--ed-accent) !important;
+}

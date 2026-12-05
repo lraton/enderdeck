@@ -206,14 +206,9 @@ export default function Home(): JSX.Element {
                   </button>
                 ))}
               </div>
-              <a
-                className={styles.btnPrimary}
-                href="https://github.com/lraton/tft35deck/releases"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Download Releases <span aria-hidden="true">→</span>
-              </a>
+              <Link className={styles.btnPrimary} to="/downloads">
+                Downloads <span aria-hidden="true">→</span>
+              </Link>
             </div>
           </div>
 

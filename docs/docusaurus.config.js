@@ -50,8 +50,8 @@ const config = {
     ({
       colorMode: {
         defaultMode: 'dark',
-        disableSwitch: true,
-        respectPrefersColorScheme: false,
+        disableSwitch: false,
+        respectPrefersColorScheme: true,
       },
       navbar: {
         title: 'EnderDeck.',
@@ -63,6 +63,7 @@ const config = {
           { to: '/docs/learn/architecture', label: 'Overview', position: 'left' },
           { to: '/docs/guides/hardware-wiring', label: 'Hardware', position: 'left' },
           { to: '/docs/reference/serial-protocol', label: 'Protocol </>', position: 'left' },
+          { to: '/downloads', label: 'Downloads', position: 'left' },
           {
             to: '/docs/quickstart',
             label: 'Get started ↗',
@@ -78,6 +79,7 @@ const config = {
             title: 'Start',
             items: [
               { label: 'Quick Start', to: '/docs/quickstart' },
+              { label: 'Downloads', to: '/downloads' },
               { label: 'Hardware Wiring', to: '/docs/guides/hardware-wiring' },
               { label: 'Offline DECK.TXT', to: '/docs/guides/offline-profiles' },
             ],

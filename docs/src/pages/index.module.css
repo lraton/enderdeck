@@ -6,7 +6,7 @@
 
 .heroSection {
   padding: 2.75rem 0 2rem;
-  border-bottom: 1px solid #181c22;
+  border-bottom: 1px solid var(--ed-border);
 }
 
 .heroHeader {
@@ -25,7 +25,7 @@
   font-family: var(--ifm-font-family-monospace);
   font-size: 0.72rem;
   letter-spacing: 0.14em;
-  color: #71717a;
+  color: var(--ed-muted);
   text-transform: uppercase;
   margin-bottom: 1rem;
 }
@@ -34,8 +34,8 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #4ade80;
-  box-shadow: 0 0 8px rgba(74, 222, 128, 0.7);
+  background: var(--ed-accent);
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.6);
 }
 
 .heroTitle {
@@ -43,30 +43,30 @@
   font-weight: 800;
   line-height: 1.02;
   letter-spacing: -0.04em;
-  color: #f4f4f5;
+  color: var(--ed-text);
   margin: 0 0 0.75rem;
 }
 
 .heroDot {
-  color: #4ade80;
+  color: var(--ed-accent);
 }
 
 .heroTagline {
   font-size: clamp(1.25rem, 2.4vw, 1.55rem);
   font-weight: 700;
-  color: #f4f4f5;
+  color: var(--ed-text);
   margin: 0 0 0.75rem;
   letter-spacing: -0.02em;
 }
 
 .heroTaglineMuted {
-  color: #71717a;
+  color: var(--ed-muted);
 }
 
 .heroDesc {
   font-size: 0.96rem;
   line-height: 1.55;
-  color: #71717a;
+  color: var(--ed-muted);
   max-width: 490px;
   margin: 0 0 1.65rem;
 }
@@ -83,8 +83,8 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: #4ade80;
-  color: #050608 !important;
+  background: var(--ed-accent);
+  color: var(--ed-accent-fg) !important;
   font-weight: 600;
   font-size: 0.9rem;
   padding: 0.72rem 1.35rem;
@@ -94,7 +94,7 @@
 }
 
 .btnPrimary:hover {
-  background: #22c55e;
+  background: var(--ed-accent-hover);
   transform: translateY(-1px);
 }
 
@@ -102,7 +102,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #e4e4e7 !important;
+  color: var(--ed-text) !important;
   font-weight: 500;
   font-size: 0.9rem;
   padding: 0.72rem 0.6rem;
@@ -111,7 +111,7 @@
 }
 
 .btnGhost:hover {
-  color: #4ade80 !important;
+  color: var(--ed-accent) !important;
 }
 
 .stageRow {
@@ -142,13 +142,13 @@
   font-family: var(--ifm-font-family-monospace);
   font-size: 0.7rem;
   letter-spacing: 0.1em;
-  color: #4ade80;
+  color: var(--ed-accent);
 }
 
 .calloutText {
   font-size: 0.92rem;
   line-height: 1.45;
-  color: #71717a;
+  color: var(--ed-muted);
 }
 
 .calloutRule,
@@ -162,14 +162,14 @@
 .calloutLine {
   flex: 1;
   height: 1px;
-  background: #272c35;
+  background: var(--ed-border-strong);
 }
 
 .calloutKnob {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #3f4652;
+  background: var(--ed-muted);
 }
 
 @media (max-width: 1024px) {
@@ -184,14 +184,14 @@
 
 .scrollCue {
   text-align: center;
-  color: #52525b;
+  color: var(--ed-muted);
   font-size: 1rem;
   margin-top: 1.5rem;
 }
 
 .specStripSection {
   padding: 2rem 0;
-  border-bottom: 1px solid #181c22;
+  border-bottom: 1px solid var(--ed-border);
 }
 
 .specStrip {
@@ -216,8 +216,8 @@
   display: flex;
   align-items: center;
   gap: 0.85rem;
-  background: #0d1014;
-  border: 1px solid #1e232a;
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-border);
   border-radius: 10px;
   padding: 0.85rem 1rem;
 }
@@ -227,8 +227,8 @@
   height: 34px;
   border-radius: 8px;
   border: 1px solid rgba(74, 222, 128, 0.28);
-  background: rgba(74, 222, 128, 0.08);
-  color: #4ade80;
+  background: var(--ed-accent-soft);
+  color: var(--ed-accent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -238,32 +238,32 @@
 
 .specChip strong {
   display: block;
-  color: #f4f4f5;
+  color: var(--ed-text);
   font-size: 0.92rem;
 }
 
 .specChip span {
   display: block;
-  color: #71717a;
+  color: var(--ed-muted);
   font-size: 0.78rem;
 }
 
 .sectionScreen {
   padding: 4.5rem 0;
-  border-bottom: 1px solid #181c22;
+  border-bottom: 1px solid var(--ed-border);
 }
 
 .sectionKicker {
   font-family: var(--ifm-font-family-monospace);
   font-size: 0.72rem;
   letter-spacing: 0.12em;
-  color: #4ade80;
+  color: var(--ed-accent);
   margin-bottom: 0.5rem;
 }
 
 .sectionH2 {
   font-size: 1.8rem;
-  color: #f4f4f5;
+  color: var(--ed-text);
   margin-bottom: 0.85rem;
 }
 
@@ -281,15 +281,15 @@
 }
 
 .lead {
-  color: #8b949e;
+  color: var(--ed-muted);
   font-size: 1rem;
   line-height: 1.65;
   margin-bottom: 0;
 }
 
 .specTable {
-  background: #0d1014;
-  border: 1px solid #1e232a;
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-border);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -298,7 +298,7 @@
   display: flex;
   justify-content: space-between;
   padding: 0.85rem 1.2rem;
-  border-bottom: 1px solid #181c22;
+  border-bottom: 1px solid var(--ed-border);
   font-size: 0.9rem;
 }
 
@@ -307,15 +307,15 @@
 }
 
 .specRow span {
-  color: #71717a;
+  color: var(--ed-muted);
 }
 
 .specRow strong {
-  color: #f4f4f5;
+  color: var(--ed-text);
 }
 
 .sectionTitle {
-  color: #f4f4f5;
+  color: var(--ed-text);
   margin-bottom: 1.8rem;
 }
 
@@ -333,8 +333,8 @@
 
 .linkCard {
   display: block;
-  background: #0d1014;
-  border: 1px solid #1e232a;
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-border);
   border-radius: 12px;
   padding: 1.4rem;
   text-decoration: none !important;
@@ -344,17 +344,17 @@
 
 .linkCard:hover {
   transform: translateY(-2px);
-  border-color: #4ade80;
+  border-color: var(--ed-accent);
 }
 
 .linkCard h3 {
   margin-bottom: 0.5rem;
-  color: #f4f4f5;
+  color: var(--ed-text);
 }
 
 .linkCard p {
   margin-bottom: 0;
-  color: #71717a;
+  color: var(--ed-muted);
   font-size: 0.92rem;
 }
 
@@ -376,8 +376,8 @@
 
 .osSwitcher {
   display: inline-flex;
-  background: #0d1014;
-  border: 1px solid #1e232a;
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-border);
   border-radius: 10px;
   padding: 4px;
   gap: 4px;
@@ -386,7 +386,7 @@
 .osTab {
   background: transparent;
   border: none;
-  color: #9ca3af;
+  color: var(--ed-muted);
   font-size: 0.9rem;
   font-weight: 600;
   padding: 0.5rem 0.95rem;
@@ -396,18 +396,18 @@
 }
 
 .osTab:hover {
-  color: #f4f4f5;
+  color: var(--ed-text);
 }
 
 .osTabActive {
-  background: rgba(74, 222, 128, 0.14);
-  color: #4ade80;
-  box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.45);
+  background: var(--ed-accent-soft);
+  color: var(--ed-accent);
+  box-shadow: inset 0 0 0 1px var(--ed-accent);
 }
 
 .companionStage {
-  background: #080a0d;
-  border: 1px solid #1e232a;
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-border);
   border-radius: 16px;
   padding: 1rem;
 }
@@ -422,6 +422,6 @@
 .companionCaption {
   margin: 0.85rem 0 0.15rem;
   text-align: center;
-  color: #9ca3af;
+  color: var(--ed-muted);
   font-size: 0.92rem;
 }

@@ -110,8 +110,14 @@ function Segmented({
   );
 }
 
+type ThemeMode = "system" | "dark" | "light";
+
 export default function App() {
   const [tab, setTab] = useState<Tab>("deck");
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
+    const saved = typeof window !== "undefined" ? localStorage.getItem("enderdeck_theme") : null;
+    return saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
+  });
   const [cfg, setCfg] = useState<CompanionConfig | null>(null);
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
   const [agents, setAgents] = useState<AgentRecord[]>([]);
@@ -150,6 +156,21 @@ export default function App() {
     }, 1500);
     return () => clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    localStorage.setItem("enderdeck_theme", themeMode);
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const apply = () => {
+      const resolved = themeMode === "system" ? (mq.matches ? "light" : "dark") : themeMode;
+      document.documentElement.dataset.theme = resolved;
+    };
+    apply();
+    if (themeMode === "system") {
+      mq.addEventListener("change", apply);
+      return () => mq.removeEventListener("change", apply);
+    }
+  }, [themeMode]);
 
   if (!cfg || !status) {
     return <div className="loading">Loading EnderDeck Companion...</div>;
@@ -346,9 +367,7 @@ export default function App() {
                         key={`${b.page}-${b.index}`}
                         type="button"
                         className={`deck-tile ${isSel ? "deck-tile-sel" : ""}`}
-                        style={{
-                          borderColor: isSel ? col : "#242933",
-                        }}
+                        style={isSel ? { borderColor: col } : undefined}
                         onClick={() => setSelectedIdx(b.index)}
                       >
                         <span className="tile-icon">
@@ -430,7 +449,7 @@ export default function App() {
                         {p.render(
                           activeBtn.id === p.id
                             ? hexStr(activeBtn.color)
-                            : "#a1a1aa",
+                            : "var(--label)",
                           18
                         )}
                       </button>
@@ -806,6 +825,19 @@ export default function App() {
                     Automatic permission &amp; driver diagnostics
                   </p>
                 </div>
+              </div>
+
+              <div className="field">
+                <span>Appearance Theme</span>
+                <Segmented
+                  value={themeMode === "system" ? 0 : themeMode === "dark" ? 1 : 2}
+                  onChange={(v) => setThemeMode(v === 0 ? "system" : v === 1 ? "dark" : "light")}
+                  options={[
+                    { value: 0, label: "Auto (System)" },
+                    { value: 1, label: "Dark" },
+                    { value: 2, label: "Light" },
+                  ]}
+                />
               </div>
 
               <Toggle
