@@ -1,0 +1,62 @@
+export interface DeckButton {
+  page: number;
+  index: number;
+  id: string;
+  label: string;
+  color: number;
+  action_type: "app" | "shell" | "url" | "media" | "none";
+  action_value: string;
+}
+
+export interface TftSettings {
+  bright: number;
+  led_en: boolean;
+  led_mode: number;
+  beep_m: boolean;
+  beep_t: boolean;
+  beep_e: boolean;
+  beep_a: boolean;
+  style: number;
+  dim: number;
+  knob: number;
+  baud: number;
+}
+
+export interface CompanionConfig {
+  preferred_port: string | null;
+  baud_rate: number;
+  autostart: boolean;
+  tft: TftSettings;
+  buttons: DeckButton[];
+}
+
+export interface ConnectionStatus {
+  connected: boolean;
+  port: string | null;
+  fw_version: string | null;
+  available_ports: string[];
+}
+
+export interface AgentRecord {
+  id: string;
+  name: string;
+  kind: string;
+  model: string;
+  state: string;
+  msg: string;
+  decision: string | null;
+}
+
+export interface PermissionItem {
+  key: string;
+  label: string;
+  ok: boolean;
+  detail: string;
+  fix_hint: string;
+}
+
+export interface OsDiagnostics {
+  os: string;
+  session_type: string;
+  items: PermissionItem[];
+}

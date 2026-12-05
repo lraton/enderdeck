@@ -609,6 +609,7 @@ static void mix_sld_cb(lv_event_t *e)
     lv_obj_t *s = lv_event_get_target(e);
     uint8_t v = (uint8_t)lv_slider_get_value(s);
     app_state_set_mixer_ch((uint8_t)ch, v, false);
+    protocol_send_mix((uint8_t)ch, v, false);
     if (ch == 0U || ch == 1U) {
         app_state_snapshot(&s_ui_snap);
         protocol_send_vol(s_ui_snap.volume, s_ui_snap.muted, s_ui_snap.mic_muted);
@@ -622,7 +623,9 @@ static void mix_mute_cb(lv_event_t *e)
     if (ch >= 4U) { return; }
     buzzer_play(BUZZ_TOUCH);
     app_state_snapshot(&s_ui_snap);
-    app_state_set_mixer_ch((uint8_t)ch, s_ui_snap.vol_ch[ch], !s_ui_snap.mute_ch[ch]);
+    bool next_m = !s_ui_snap.mute_ch[ch];
+    app_state_set_mixer_ch((uint8_t)ch, s_ui_snap.vol_ch[ch], next_m);
+    protocol_send_mix((uint8_t)ch, s_ui_snap.vol_ch[ch], next_m);
     if (ch == 0U || ch == 1U) {
         app_state_snapshot(&s_ui_snap);
         protocol_send_vol(s_ui_snap.volume, s_ui_snap.muted, s_ui_snap.mic_muted);

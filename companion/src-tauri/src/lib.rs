@@ -1,0 +1,202 @@
+mod actions;
+mod agents_http;
+mod permissions;
+mod serial_bridge;
+mod state;
+mod telemetry;
+
+use permissions::{collect_diagnostics, OsDiagnostics};
+use serde_json::json;
+use state::{
+    new_shared_state, save_config, AgentRecord, CompanionConfig, ConnectionStatus, DeckButton,
+    SharedState, TftSettings,
+};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    Manager, State, WindowEvent,
+};
+use tauri_plugin_autostart::MacosLauncher;
+
+#[tauri::command]
+fn get_config(state: State<SharedState>) -> CompanionConfig {
+    state.lock().unwrap().config.clone()
+}
+
+#[tauri::command]
+fn get_status(state: State<SharedState>) -> ConnectionStatus {
+    state.lock().unwrap().status.clone()
+}
+
+#[tauri::command]
+fn get_agents(state: State<SharedState>) -> Vec<AgentRecord> {
+    state.lock().unwrap().agents.values().cloned().collect()
+}
+
+#[tauri::command]
+fn get_diagnostics() -> OsDiagnostics {
+    collect_diagnostics()
+}
+
+#[tauri::command]
+fn set_serial_port(state: State<SharedState>, port: Option<String>, baud: u32) {
+    let mut guard = state.lock().unwrap();
+    guard.config.preferred_port = port;
+    guard.config.baud_rate = baud;
+    guard.reconnect_requested = true;
+    save_config(&guard.config);
+}
+
+#[tauri::command]
+fn update_deck_button(state: State<SharedState>, btn: DeckButton) {
+    let mut guard = state.lock().unwrap();
+    if let Some(slot) = guard
+        .config
+        .buttons
+        .iter_mut()
+        .find(|b| b.page == btn.page && b.index == btn.index)
+    {
+        *slot = btn.clone();
+    }
+    let pkt = json!({
+        "t": "btn_set",
+        "p": btn.page,
+        "i": btn.index,
+        "id": btn.id,
+        "lbl": btn.label,
+        "col": btn.color,
+        "on": 0
+    })
+    .to_string();
+    guard.tx_queue.push(pkt);
+    save_config(&guard.config);
+}
+
+#[tauri::command]
+fn sync_all_buttons(state: State<SharedState>) {
+    let mut guard = state.lock().unwrap();
+    let btns = guard.config.buttons.clone();
+    for b in btns {
+        let pkt = json!({
+            "t": "btn_set",
+            "p": b.page,
+            "i": b.index,
+            "id": b.id,
+            "lbl": b.label,
+            "col": b.color,
+            "on": 0
+        })
+        .to_string();
+        guard.tx_queue.push(pkt);
+    }
+}
+
+#[tauri::command]
+fn apply_tft_settings(state: State<SharedState>, tft: TftSettings, save_flash: bool) {
+    let mut guard = state.lock().unwrap();
+    guard.config.tft = tft.clone();
+    let pkt = json!({
+        "t": "cfg_set",
+        "bright": tft.bright,
+        "led_en": tft.led_en,
+        "led_mode": tft.led_mode,
+        "beep_m": tft.beep_m,
+        "beep_t": tft.beep_t,
+        "beep_e": tft.beep_e,
+        "beep_a": tft.beep_a,
+        "style": tft.style,
+        "dim": tft.dim,
+        "knob": tft.knob,
+        "save": save_flash
+    })
+    .to_string();
+    guard.tx_queue.push(pkt);
+    save_config(&guard.config);
+}
+
+#[tauri::command]
+fn send_test_agent(state: State<SharedState>, kind: String, name: String) {
+    let rec = AgentRecord {
+        id: "test1".into(),
+        name,
+        kind,
+        model: "Companion Test".into(),
+        state: "wait".into(),
+        msg: "Approve test action from Companion?".into(),
+        decision: None,
+    };
+    let pkt = json!({
+        "t": "agent",
+        "id": rec.id,
+        "name": rec.name,
+        "kind": rec.kind,
+        "model": rec.model,
+        "st": rec.state,
+        "msg": rec.msg
+    })
+    .to_string();
+    let mut guard = state.lock().unwrap();
+    guard.agents.insert(rec.id.clone(), rec);
+    guard.tx_queue.push(pkt);
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let shared = new_shared_state();
+    serial_bridge::start_serial_worker(shared.clone());
+    telemetry::start_telemetry_worker(shared.clone());
+    agents_http::start_agents_http_server(shared.clone());
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec!["--minimized"]),
+        ))
+        .manage(shared)
+        .setup(|app| {
+            let show = MenuItem::with_id(app, "show", "Open EnderDeck Settings", true, None::<&str>)?;
+            let reconn = MenuItem::with_id(app, "reconnect", "Reconnect Serial", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show, &reconn, &quit])?;
+
+            let _tray = TrayIconBuilder::new()
+                .menu(&menu)
+                .tooltip("EnderDeck Companion")
+                .on_menu_event(|app, ev| match ev.id.as_ref() {
+                    "show" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "reconnect" => {
+                        let st = app.state::<SharedState>();
+                        st.lock().unwrap().reconnect_requested = true;
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .build(app)?;
+
+            Ok(())
+        })
+        .on_window_event(|win, ev| {
+            if let WindowEvent::CloseRequested { api, .. } = ev {
+                let _ = win.hide();
+                api.prevent_close();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_config,
+            get_status,
+            get_agents,
+            get_diagnostics,
+            set_serial_port,
+            update_deck_button,
+            sync_all_buttons,
+            apply_tft_settings,
+            send_test_agent
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running EnderDeck Companion");
+}

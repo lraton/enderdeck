@@ -222,6 +222,7 @@ static void Task_UI(void *arg)
     s_indev_drv.long_press_time = 450;
     lv_indev_drv_register(&s_indev_drv);
 
+    protocol_set_cfg_save_cb(on_cfg_save_req);
     ui_app_init(on_calibrate_req, on_cfg_save_req);
 
     for (;;) {

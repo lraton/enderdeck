@@ -2,10 +2,19 @@
 #include "app/app_state.h"
 #include "hal/serial_link.h"
 #include "hal/led_ws2812.h"
+#include "hal/lcd_fsmc.h"
+#include "hal/buzzer.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+
+static void (*s_proto_cfg_save_cb)(void) = NULL;
+
+void protocol_set_cfg_save_cb(void (*cb)(void))
+{
+    s_proto_cfg_save_cb = cb;
+}
 
 static const char *find_key(const char *json, const char *key)
 {
@@ -156,12 +165,79 @@ void protocol_process_line(const char *line, uint32_t now_ms)
         if (json_get_int(line, "m", &m) && m >= 0 && m < LED_MODE_COUNT) {
             led_set_mode((led_mode_t)m);
         }
+    } else if (strcmp(type, "mix") == 0) {
+        int32_t ch = 0, v = 50;
+        bool m = false;
+        if (json_get_int(line, "ch", &ch) && ch >= 0 && ch < 4) {
+            (void)json_get_int(line, "v", &v);
+            (void)json_get_bool(line, "m", &m);
+            app_state_set_mixer_ch((uint8_t)ch, (uint8_t)v, m);
+        }
+    } else if (strcmp(type, "cfg_get") == 0) {
+        protocol_send_cfg_sync();
+    } else if (strcmp(type, "cfg_set") == 0) {
+        static app_state_t st;
+        app_state_snapshot(&st);
+        int32_t bright = st.brightness;
+        int32_t style  = st.ui_style;
+        int32_t dim    = st.dim_timeout_idx;
+        int32_t knob   = st.enc_mode;
+        int32_t lmode  = (int32_t)led_get_mode();
+        bool led_en = st.led_enabled;
+        bool bm = st.beep_master, bt = st.beep_touch, be = st.beep_encoder, ba = st.beep_alert;
+        bool save = false;
+
+        if (json_get_int(line, "bright", &bright)) {
+            if (bright < 10)  { bright = 10; }
+            if (bright > 100) { bright = 100; }
+            app_state_set_brightness((uint8_t)bright);
+            lcd_set_backlight((uint8_t)bright);
+        }
+        (void)json_get_bool(line, "led_en", &led_en);
+        (void)json_get_bool(line, "beep_m", &bm);
+        (void)json_get_bool(line, "beep_t", &bt);
+        (void)json_get_bool(line, "beep_e", &be);
+        (void)json_get_bool(line, "beep_a", &ba);
+        app_state_set_device_settings(led_en, st.led_test, bm, bt, be, ba);
+        led_set_enabled(led_en);
+        buzzer_set_config(bm, bt, be, ba);
+
+        if (json_get_int(line, "led_mode", &lmode) && lmode >= 0 && lmode < LED_MODE_COUNT) {
+            led_set_mode((led_mode_t)lmode);
+        }
+        if (json_get_int(line, "style", &style) || json_get_int(line, "dim", &dim)) {
+            app_state_set_appearance_and_power((uint8_t)style, (uint8_t)dim, st.baud_idx);
+        }
+        if (json_get_int(line, "knob", &knob) && ((uint8_t)(knob != 0) != st.enc_mode)) {
+            app_state_toggle_enc_mode();
+        }
+        if (json_get_bool(line, "save", &save) && save && s_proto_cfg_save_cb != NULL) {
+            s_proto_cfg_save_cb();
+        }
+        protocol_send_cfg_sync();
     }
 }
 
 void protocol_send_hello(void)
 {
     serial_write_line("{\"t\":\"hello\",\"fw\":\"0.6.0\",\"hw\":\"TFT35_E3_V3.0\",\"name\":\"EnderDeck\"}");
+}
+
+void protocol_send_cfg_sync(void)
+{
+    static app_state_t st;
+    app_state_snapshot(&st);
+    char buf[180];
+    snprintf(buf, sizeof(buf),
+             "{\"t\":\"cfg_sync\",\"bright\":%u,\"led_en\":%u,\"led_mode\":%u,"
+             "\"beep_m\":%u,\"beep_t\":%u,\"beep_e\":%u,\"beep_a\":%u,"
+             "\"style\":%u,\"dim\":%u,\"knob\":%u,\"baud\":%u}",
+             (unsigned)st.brightness, st.led_enabled ? 1U : 0U, (unsigned)led_get_mode(),
+             st.beep_master ? 1U : 0U, st.beep_touch ? 1U : 0U,
+             st.beep_encoder ? 1U : 0U, st.beep_alert ? 1U : 0U,
+             (unsigned)st.ui_style, (unsigned)st.dim_timeout_idx,
+             (unsigned)st.enc_mode, (unsigned)st.baud_idx);
+    serial_write_line(buf);
 }
 
 void protocol_send_btn(const char *id, const char *ev)
@@ -185,6 +261,14 @@ void protocol_send_vol(uint8_t vol, bool muted, bool mic_muted)
     char buf[96];
     snprintf(buf, sizeof(buf), "{\"t\":\"vol_set\",\"v\":%u,\"m\":%u,\"mic\":%u}",
              (unsigned)vol, muted ? 1U : 0U, mic_muted ? 1U : 0U);
+    serial_write_line(buf);
+}
+
+void protocol_send_mix(uint8_t ch, uint8_t vol, bool muted)
+{
+    char buf[80];
+    snprintf(buf, sizeof(buf), "{\"t\":\"mix_set\",\"ch\":%u,\"v\":%u,\"m\":%u}",
+             (unsigned)ch, (unsigned)vol, muted ? 1U : 0U);
     serial_write_line(buf);
 }
 
