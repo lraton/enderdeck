@@ -16,5 +16,6 @@ Even without a PC companion app connected, you can customize your Stream Deck bu
 {"t":"btn_set","p":1,"i":0,"id":"deploy","lbl":"Deploy","col":16096779,"on":0}
 ```
 
-3. Insert the SD card or USB drive — `Task_Storage` mounts it read-only and applies the layout automatically.
-4. Open **Quick → Storage** to inspect mounted files or trigger **Refresh**.
+3. Insert the SD card or USB drive — `Task_Storage` mounts it read-only, installs the layout into onboard **W25Q64 Flash**, and records the file's CRC32.
+4. You can safely remove the SD/USB afterward; your layout persists across reboots, and leaving the media inserted will not re-apply it unless `DECK.TXT` changes. *(You can also export `DECK.TXT` directly from the Companion App's Deck Editor.)*
+5. Open **Storage** on the TFT35 to inspect mounted files.

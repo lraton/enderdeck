@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeckButton {
@@ -150,6 +151,7 @@ pub struct AppInner {
     pub agents: HashMap<String, AgentRecord>,
     pub tx_queue: Vec<String>,
     pub reconnect_requested: bool,
+    pub last_tft_audio_rx: Option<Instant>,
 }
 
 pub type SharedState = Arc<Mutex<AppInner>>;
@@ -191,5 +193,6 @@ pub fn new_shared_state() -> SharedState {
         agents: HashMap::new(),
         tx_queue: Vec::new(),
         reconnect_requested: false,
+        last_tft_audio_rx: None,
     }))
 }

@@ -10,7 +10,7 @@ const OS_VIEWS = [
     id: 'windows',
     label: 'Windows 11',
     img: '/img/companion_windows.png',
-    caption: 'Native Core Audio (Master + Mic), Windows Media Session Now Playing, and 16-key Deck Editor.',
+    caption: 'Native Core Audio (Master + Mic), Windows Media Session Now Playing, searchable Installed App Picker, and 16-key Deck Editor.',
   },
   {
     id: 'macos',
@@ -187,8 +187,9 @@ export default function Home(): JSX.Element {
               <div className={styles.sectionKicker}>03 / COMPANION APP</div>
               <h2 className={styles.sectionH2}>Native desktop tray app for every OS</h2>
               <p className={styles.lead}>
-                Configure all 16 Deck buttons, tune backlight, buzzers, and startup subpage, stream
-                Now Playing track progress, and launch 5-point calibration straight from your desktop.
+                Auto-sync your 16-key Deck, two-way audio mixer, and Now Playing metadata on
+                connect, pick installed apps, auto-install AI agent hooks, and tune every TFT35
+                setting straight from your desktop.
               </p>
             </div>
             <div className={styles.companionActions}>

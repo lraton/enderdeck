@@ -358,13 +358,18 @@ int main(void)
     }
 
     lcd_fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COL_BG);
-    lcd_draw_string(112U, 152U, "EnderDeck v0.6 - Starting...", COL_CYAN, COL_BG, 1U);
 
     buzzer_set_config(s_cfg.beep_master != 0U, s_cfg.beep_touch != 0U,
                       s_cfg.beep_encoder != 0U, s_cfg.beep_alert != 0U);
     led_set_enabled(s_cfg.led_enabled != 0U);
 
     app_state_init(s_cfg.brightness);
+    {
+        static deck_btn_t s_boot_deck[DECK_PAGES][DECK_BTNS_PAGE];
+        if (deck_cfg_load(s_boot_deck, NULL)) {
+            app_state_load_deck(s_boot_deck);
+        }
+    }
     serial_init_rtos();
     app_state_set_device_settings(s_cfg.led_enabled != 0U, 0U,
                                   s_cfg.beep_master != 0U, s_cfg.beep_touch != 0U,

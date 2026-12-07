@@ -4,6 +4,17 @@
 
 #define DEVICE_CFG_MAGIC   0x54465432UL /* "TFT2" */
 #define DEVICE_CFG_VERSION 4U
+#define DECK_CFG_MAGIC     0x4445434BUL /* "DECK" */
+#define DECK_CFG_VERSION   1U
+
+typedef struct {
+    uint32_t   magic;
+    uint16_t   version;
+    uint16_t   reserved;
+    uint32_t   src_crc32;
+    deck_btn_t deck[DECK_PAGES][DECK_BTNS_PAGE];
+    uint32_t   crc32;
+} deck_flash_t;
 
 static SPI_HandleTypeDef hspi3;
 static uint32_t s_jedec_id = 0U;
@@ -40,16 +51,21 @@ static void wait_wip(void)
     }
 }
 
-static uint32_t calc_crc32(const uint8_t *data, uint32_t len)
+uint32_t flash_w25q_crc32_update(uint32_t crc_state, const uint8_t *data, uint32_t len)
 {
-    uint32_t crc = 0xFFFFFFFFUL;
+    uint32_t crc = crc_state;
     for (uint32_t i = 0; i < len; i++) {
         crc ^= data[i];
         for (uint8_t b = 0; b < 8U; b++) {
             crc = (crc & 1U) ? ((crc >> 1) ^ 0xEDB88320UL) : (crc >> 1);
         }
     }
-    return ~crc;
+    return crc;
+}
+
+static uint32_t calc_crc32(const uint8_t *data, uint32_t len)
+{
+    return ~flash_w25q_crc32_update(0xFFFFFFFFUL, data, len);
 }
 
 bool flash_w25q_init(void)
@@ -197,4 +213,42 @@ bool device_cfg_save(const device_cfg_t *cfg)
         return false;
     }
     return flash_w25q_write(s_cfg_sector_addr, (const uint8_t *)&tmp, sizeof(tmp));
+}
+
+bool deck_cfg_load(deck_btn_t out[DECK_PAGES][DECK_BTNS_PAGE], uint32_t *out_src_crc)
+{
+    if (out == NULL || !s_present) { return false; }
+    static deck_flash_t tmp;
+    uint32_t addr = s_cfg_sector_addr - 4096UL;
+    flash_w25q_read(addr, (uint8_t *)&tmp, sizeof(tmp));
+    if (tmp.magic != DECK_CFG_MAGIC || tmp.version != DECK_CFG_VERSION) {
+        return false;
+    }
+    uint32_t expected = calc_crc32((const uint8_t *)&tmp, sizeof(tmp) - sizeof(uint32_t));
+    if (tmp.crc32 != expected) {
+        return false;
+    }
+    memcpy(out, tmp.deck, sizeof(tmp.deck));
+    if (out_src_crc != NULL) {
+        *out_src_crc = tmp.src_crc32;
+    }
+    return true;
+}
+
+bool deck_cfg_save(const deck_btn_t deck[DECK_PAGES][DECK_BTNS_PAGE], uint32_t src_crc)
+{
+    if (deck == NULL || !s_present) { return false; }
+    static deck_flash_t tmp;
+    memset(&tmp, 0, sizeof(tmp));
+    tmp.magic     = DECK_CFG_MAGIC;
+    tmp.version   = DECK_CFG_VERSION;
+    tmp.src_crc32 = src_crc;
+    memcpy(tmp.deck, deck, sizeof(tmp.deck));
+    tmp.crc32     = calc_crc32((const uint8_t *)&tmp, sizeof(tmp) - sizeof(uint32_t));
+
+    uint32_t addr = s_cfg_sector_addr - 4096UL;
+    if (!flash_w25q_erase_sector_4k(addr)) {
+        return false;
+    }
+    return flash_w25q_write(addr, (const uint8_t *)&tmp, sizeof(tmp));
 }

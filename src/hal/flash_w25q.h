@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include "touch_xpt2046.h"
 #include "led_ws2812.h"
+#include "app/app_state.h"
 
 typedef struct {
     uint32_t magic;
@@ -37,5 +38,9 @@ bool     flash_w25q_write(uint32_t addr, const uint8_t *buf, uint32_t len);
 
 bool device_cfg_load(device_cfg_t *cfg);
 bool device_cfg_save(const device_cfg_t *cfg);
+
+bool deck_cfg_load(deck_btn_t out[DECK_PAGES][DECK_BTNS_PAGE], uint32_t *out_src_crc);
+bool deck_cfg_save(const deck_btn_t deck[DECK_PAGES][DECK_BTNS_PAGE], uint32_t src_crc);
+uint32_t flash_w25q_crc32_update(uint32_t crc_state, const uint8_t *data, uint32_t len);
 
 #endif /* FLASH_W25Q_H */

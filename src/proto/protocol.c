@@ -242,7 +242,7 @@ void protocol_process_line(const char *line, uint32_t now_ms)
 
 void protocol_send_hello(void)
 {
-    serial_write_line("{\"t\":\"hello\",\"fw\":\"0.6.0\",\"hw\":\"TFT35_E3_V3.0\",\"name\":\"EnderDeck\"}");
+    serial_write_line("{\"t\":\"hello\",\"fw\":\"" ENDERDECK_FW_VERSION "\",\"hw\":\"TFT35_E3_V3.0\",\"name\":\"EnderDeck\"}");
 }
 
 void protocol_send_cfg_sync(void)

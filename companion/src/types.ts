@@ -50,6 +50,29 @@ export interface AgentRecord {
   decision: string | null;
 }
 
+export interface DetectedAgentHook {
+  kind: string;
+  name: string;
+  detected: boolean;
+  installed: boolean;
+  supports_auto_install: boolean;
+  config_path: string;
+  detail: string;
+}
+
+export interface HookActionSummary {
+  installed: string[];
+  skipped: string[];
+  errors: string[];
+  script_path: string;
+}
+
+export interface InstalledApp {
+  name: string;
+  target: string;
+  source: string;
+}
+
 export interface PermissionItem {
   key: string;
   label: string;

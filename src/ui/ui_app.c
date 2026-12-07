@@ -168,6 +168,12 @@ static lv_obj_t *s_ov_osd_lbl = NULL;
 static lv_obj_t *s_ov_osd_bar = NULL;
 static lv_obj_t *s_ov_toast = NULL;
 static lv_obj_t *s_ov_toast_lbl = NULL;
+static lv_obj_t *s_ov_splash = NULL;
+static lv_obj_t *s_splash_bar = NULL;
+static lv_obj_t *s_splash_status = NULL;
+static uint32_t  s_splash_start_ms = 0U;
+
+#define SPLASH_DURATION_MS 1800U
 
 /* User-provided ASCII art logos */
 static const char s_ascii_claude[] =
@@ -426,6 +432,12 @@ static void jump_to_module(ui_mod_t mod)
 
 void ui_app_on_touch(bool pressed, int16_t x, int16_t y)
 {
+    if (s_ov_splash != NULL) {
+        s_t_pressed = false;
+        s_t_moved = false;
+        return;
+    }
+
     if (pressed) {
         if (!s_t_pressed) {
             s_t_pressed = true;
@@ -1504,6 +1516,114 @@ static void build_overlays(lv_obj_t *scr)
     lv_obj_center(s_ov_toast_lbl);
 }
 
+static void dismiss_splash(void)
+{
+    if (s_ov_splash != NULL) {
+        lv_obj_del(s_ov_splash);
+        s_ov_splash = NULL;
+        s_splash_bar = NULL;
+        s_splash_status = NULL;
+    }
+}
+
+static void splash_click_cb(lv_event_t *e)
+{
+    (void)e;
+    dismiss_splash();
+}
+
+static lv_obj_t *make_splash_rect(lv_obj_t *parent, lv_coord_t x, lv_coord_t y,
+                                  lv_coord_t w, lv_coord_t h, lv_coord_t rad,
+                                  lv_color_t col)
+{
+    lv_obj_t *o = lv_obj_create(parent);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, w, h);
+    lv_obj_set_style_bg_color(o, col, 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(o, 0, 0);
+    lv_obj_set_style_radius(o, rad, 0);
+    lv_obj_set_style_pad_all(o, 0, 0);
+    lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    return o;
+}
+
+static void build_splash(lv_obj_t *scr, uint32_t now_ms)
+{
+    s_ov_splash = lv_obj_create(scr);
+    lv_obj_set_pos(s_ov_splash, 0, 0);
+    lv_obj_set_size(s_ov_splash, LCD_WIDTH, LCD_HEIGHT);
+    lv_obj_set_style_bg_color(s_ov_splash, C_BG, 0);
+    lv_obj_set_style_bg_opa(s_ov_splash, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_ov_splash, 0, 0);
+    lv_obj_set_style_radius(s_ov_splash, 0, 0);
+    lv_obj_set_style_pad_all(s_ov_splash, 0, 0);
+    lv_obj_clear_flag(s_ov_splash, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_ov_splash, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_ov_splash, splash_click_cb, LV_EVENT_CLICKED, NULL);
+
+    /* EnderDeck geometric monogram */
+    lv_color_t brand_green = lv_color_hex(0x4ADE80);
+    lv_obj_t *logo = lv_obj_create(s_ov_splash);
+    lv_obj_set_size(logo, 88, 88);
+    lv_obj_align(logo, LV_ALIGN_CENTER, 0, -62);
+    lv_obj_set_style_bg_color(logo, brand_green, 0);
+    lv_obj_set_style_bg_opa(logo, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(logo, 0, 0);
+    lv_obj_set_style_radius(logo, 16, 0);
+    lv_obj_set_style_pad_all(logo, 0, 0);
+    lv_obj_clear_flag(logo, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+
+    /* 'E' cutouts */
+    (void)make_splash_rect(logo, 14, 18, 26, 11, 2, C_BG);
+    (void)make_splash_rect(logo, 14, 38, 22, 11, 2, C_BG);
+    (void)make_splash_rect(logo, 14, 58, 26, 11, 2, C_BG);
+
+    /* 'D' cutout + inner green core */
+    (void)make_splash_rect(logo, 46, 18, 28, 51, 24, C_BG);
+    (void)make_splash_rect(logo, 46, 18, 12, 51, 0, C_BG);
+    (void)make_splash_rect(logo, 54, 30, 12, 27, 12, brand_green);
+
+    lv_obj_t *title = lv_label_create(s_ov_splash);
+    lv_label_set_text_static(title, "ENDERDECK");
+    lv_obj_set_style_text_font(title, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_color(title, C_TEXT, 0);
+    lv_obj_set_style_text_letter_space(title, 5, 0);
+    lv_obj_align(title, LV_ALIGN_CENTER, 0, 12);
+
+    lv_obj_t *tag = lv_label_create(s_ov_splash);
+    lv_label_set_text_static(tag, "DESKTOP TELEMETRY  |  AI DECK");
+    lv_obj_set_style_text_font(tag, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(tag, C_MUTED, 0);
+    lv_obj_set_style_text_letter_space(tag, 1, 0);
+    lv_obj_align(tag, LV_ALIGN_CENTER, 0, 36);
+
+    s_splash_bar = lv_bar_create(s_ov_splash);
+    lv_obj_set_size(s_splash_bar, 200, 6);
+    lv_obj_align(s_splash_bar, LV_ALIGN_CENTER, 0, 68);
+    lv_bar_set_range(s_splash_bar, 0, 100);
+    lv_bar_set_value(s_splash_bar, 0, LV_ANIM_OFF);
+    lv_obj_set_style_radius(s_splash_bar, 3, 0);
+    lv_obj_set_style_radius(s_splash_bar, 3, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(s_splash_bar, C_CARD2, 0);
+    lv_obj_set_style_bg_opa(s_splash_bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(s_splash_bar, C_GREEN, LV_PART_INDICATOR);
+
+    s_splash_status = lv_label_create(s_ov_splash);
+    lv_label_set_text_static(s_splash_status, "Initializing display & flash...");
+    lv_obj_set_style_text_font(s_splash_status, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(s_splash_status, C_MUTED, 0);
+    lv_obj_align(s_splash_status, LV_ALIGN_CENTER, 0, 88);
+
+    lv_obj_t *foot = lv_label_create(s_ov_splash);
+    lv_label_set_text_static(foot, "v" ENDERDECK_FW_VERSION "  |  TFT35 E3 V3.0");
+    lv_obj_set_style_text_font(foot, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(foot, lv_color_hex(0x475569), 0);
+    lv_obj_align(foot, LV_ALIGN_BOTTOM_MID, 0, -14);
+
+    s_splash_start_ms = now_ms;
+}
+
 void ui_app_init(ui_cal_cb_t on_calibrate, ui_cfg_save_cb_t on_cfg_save)
 {
     s_cal_cb      = on_calibrate;
@@ -1536,6 +1656,7 @@ void ui_app_init(ui_cal_cb_t on_calibrate, ui_cfg_save_cb_t on_cfg_save)
     uint8_t boot_mod = (s_ui_snap.start_mod < MOD_COUNT) ? s_ui_snap.start_mod : MOD_DECK;
     jump_to_module((ui_mod_t)boot_mod);
     set_mod_hor_page((ui_mod_t)boot_mod, s_ui_snap.start_page);
+    build_splash(scr, HAL_GetTick());
     s_last_rev = 0U;
     ui_app_tick(HAL_GetTick());
 }
@@ -1785,7 +1906,7 @@ static void sync_ui_from_state(const app_state_t *st, uint32_t now_ms)
             lv_label_set_text_static(s_stor_list, "Insert FAT32 media to browse files\nor load DECK.TXT offline profile.");
         } else {
             lv_obj_set_style_bg_color(s_stor_badge, C_GREEN, 0);
-            lv_label_set_text_static(s_stor_badge_lbl, "MOUNTED · R/O");
+            lv_label_set_text_static(s_stor_badge_lbl, "MOUNTED | R/O");
             lv_obj_set_style_text_color(s_stor_badge_lbl, C_BG, 0);
 
             static char list_buf[360];
@@ -1830,7 +1951,7 @@ static void sync_ui_from_state(const app_state_t *st, uint32_t now_ms)
 
             lv_mem_monitor_t mon;
             lv_mem_monitor(&mon);
-            lv_label_set_text_fmt(s_set_heap_lbl, "EnderDeck v0.6.0\nHeap: %u%% (frag %u%%)\nSaved to W25Q64",
+            lv_label_set_text_fmt(s_set_heap_lbl, "EnderDeck v" ENDERDECK_FW_VERSION "\nHeap: %u%% (frag %u%%)\nSaved to W25Q64",
                                   (unsigned)mon.used_pct, (unsigned)mon.frag_pct);
         }
     }
@@ -1895,6 +2016,27 @@ void ui_app_tick(uint32_t now_ms)
     if (s_ov_toast != NULL && !lv_obj_has_flag(s_ov_toast, LV_OBJ_FLAG_HIDDEN)) {
         if ((int32_t)(now_ms - s_toast_hide_ms) >= 0) {
             lv_obj_add_flag(s_ov_toast, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
+    if (s_ov_splash != NULL) {
+        uint32_t elapsed = now_ms - s_splash_start_ms;
+        if (elapsed >= SPLASH_DURATION_MS) {
+            dismiss_splash();
+        } else {
+            uint32_t pct = (elapsed * 100U) / SPLASH_DURATION_MS;
+            if (s_splash_bar != NULL) {
+                lv_bar_set_value(s_splash_bar, (int32_t)pct, LV_ANIM_OFF);
+            }
+            if (s_splash_status != NULL) {
+                if (pct < 35U) {
+                    lv_label_set_text_static(s_splash_status, "Initializing display & flash...");
+                } else if (pct < 75U) {
+                    lv_label_set_text_static(s_splash_status, "Starting RS232 telemetry bridge...");
+                } else {
+                    lv_label_set_text_static(s_splash_status, "Ready");
+                }
+            }
         }
     }
 }

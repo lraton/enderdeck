@@ -6,6 +6,9 @@ import {
   CompanionConfig,
   ConnectionStatus,
   DeckButton,
+  DetectedAgentHook,
+  HookActionSummary,
+  InstalledApp,
   OsDiagnostics,
   TftSettings,
   UpdateCheckResult,
@@ -123,6 +126,61 @@ export async function apiTriggerCalibrate(): Promise<void> {
 export async function apiSendTestAgent(kind: string, name: string): Promise<void> {
   if (!isTauri()) return;
   return invoke("send_test_agent", { kind, name });
+}
+
+export async function apiDetectAgentHooks(): Promise<DetectedAgentHook[]> {
+  if (!isTauri()) {
+    return [
+      {
+        kind: "antigravity",
+        name: "Antigravity",
+        detected: true,
+        installed: false,
+        supports_auto_install: true,
+        config_path: "~/.gemini/config/hooks.json",
+        detail: "Detected Antigravity (~/.gemini)",
+      },
+      {
+        kind: "claude",
+        name: "Claude Code",
+        detected: false,
+        installed: false,
+        supports_auto_install: true,
+        config_path: "~/.claude/settings.json",
+        detail: "Not detected on this PC",
+      },
+    ];
+  }
+  return invoke("detect_agent_hooks");
+}
+
+export async function apiInstallAgentHooks(kinds?: string[]): Promise<HookActionSummary> {
+  if (!isTauri()) {
+    return {
+      installed: kinds ?? ["Antigravity"],
+      skipped: [],
+      errors: [],
+      script_path: "enderdeck-agent-hook.ps1",
+    };
+  }
+  return invoke("install_agent_hooks", { kinds: kinds ?? null });
+}
+
+export async function apiUninstallAgentHook(kind: string): Promise<string> {
+  if (!isTauri()) return `Removed ${kind} hook (preview)`;
+  return invoke("uninstall_agent_hook", { kind });
+}
+
+export async function apiListInstalledApps(): Promise<InstalledApp[]> {
+  if (!isTauri()) {
+    return [
+      { name: "Terminal", target: "terminal", source: "Preset" },
+      { name: "File Explorer", target: "files", source: "Preset" },
+      { name: "Calculator", target: "calc", source: "Preset" },
+      { name: "Visual Studio Code", target: "code", source: "Preset" },
+    ];
+  }
+  return invoke("list_installed_apps");
 }
 
 export async function apiGetAutostart(): Promise<boolean> {

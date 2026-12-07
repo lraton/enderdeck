@@ -1,6 +1,9 @@
-use crate::actions::{execute_deck_action, set_mic_volume, set_system_volume, trigger_media};
+use crate::actions::{
+    execute_deck_action, get_mic_volume, get_system_volume, set_mic_volume, set_system_volume,
+    trigger_media,
+};
 use crate::state::{save_config, SharedState};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::io::{ErrorKind, Read, Write};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -79,6 +82,7 @@ fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
     let mut last_hb = Instant::now();
     let mut verified_enderdeck = false;
     let mut synced_cfg = false;
+    let mut synced_initial = false;
 
     let mut last_master: Option<(u8, bool)> = None;
     let mut last_mic: Option<(Option<u8>, bool)> = None;
@@ -161,6 +165,72 @@ fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
                         set_mic_volume(m.0, m.1);
                         last_mic = Some(m);
                     }
+                }
+
+                if verified_enderdeck && !synced_initial {
+                    synced_initial = true;
+                    let mut pkts: Vec<String> = Vec::new();
+                    {
+                        let guard = state.lock().unwrap();
+                        for b in &guard.config.buttons {
+                            pkts.push(
+                                json!({
+                                    "t": "btn_set",
+                                    "p": b.page,
+                                    "i": b.index,
+                                    "id": b.id,
+                                    "lbl": b.label,
+                                    "col": b.color,
+                                    "on": 0
+                                })
+                                .to_string(),
+                            );
+                        }
+                        for ag in guard.agents.values() {
+                            pkts.push(
+                                json!({
+                                    "t": "agent",
+                                    "id": ag.id,
+                                    "name": ag.name,
+                                    "kind": ag.kind,
+                                    "model": ag.model,
+                                    "st": ag.state,
+                                    "msg": ag.msg
+                                })
+                                .to_string(),
+                            );
+                        }
+                    }
+
+                    let master = get_system_volume();
+                    let mic = get_mic_volume();
+                    if let Some((mv, mm)) = master {
+                        let mic_m = mic.map(|x| x.1).unwrap_or(false);
+                        pkts.push(
+                            json!({
+                                "t": "vol",
+                                "v": mv,
+                                "m": if mm { 1 } else { 0 },
+                                "mic": if mic_m { 1 } else { 0 },
+                                "play": 0
+                            })
+                            .to_string(),
+                        );
+                    }
+                    if let Some((mic_v, mic_m)) = mic {
+                        pkts.push(
+                            json!({
+                                "t": "mix",
+                                "ch": 1,
+                                "v": mic_v,
+                                "m": if mic_m { 1 } else { 0 }
+                            })
+                            .to_string(),
+                        );
+                    }
+
+                    let mut guard = state.lock().unwrap();
+                    guard.tx_queue.extend(pkts);
                 }
             }
             Err(ref e) if e.kind() == ErrorKind::TimedOut => {}
@@ -269,6 +339,7 @@ fn handle_rx_packet(
                 let prev_vol = pending_mic.and_then(|p| p.0);
                 *pending_mic = Some((prev_vol, mic != 0));
             }
+            state.lock().unwrap().last_tft_audio_rx = Some(Instant::now());
             true
         }
         "mix_set" => {
@@ -280,6 +351,7 @@ fn handle_rx_packet(
             } else if ch == 1 {
                 *pending_mic = Some((Some(vol), muted));
             }
+            state.lock().unwrap().last_tft_audio_rx = Some(Instant::now());
             true
         }
         "media" => {

@@ -1,5 +1,7 @@
 mod actions;
+mod agent_hooks;
 mod agents_http;
+mod installed_apps;
 mod media_session;
 mod permissions;
 mod serial_bridge;
@@ -37,6 +39,26 @@ fn get_agents(state: State<SharedState>) -> Vec<AgentRecord> {
 #[tauri::command]
 fn get_diagnostics() -> OsDiagnostics {
     collect_diagnostics()
+}
+
+#[tauri::command]
+fn detect_agent_hooks() -> Vec<agent_hooks::DetectedAgentHook> {
+    agent_hooks::detect_agents()
+}
+
+#[tauri::command]
+fn install_agent_hooks(kinds: Option<Vec<String>>) -> Result<agent_hooks::HookActionSummary, String> {
+    agent_hooks::install_hooks(kinds)
+}
+
+#[tauri::command]
+fn uninstall_agent_hook(kind: String) -> Result<String, String> {
+    agent_hooks::uninstall_hook(&kind)
+}
+
+#[tauri::command]
+fn list_installed_apps() -> Vec<installed_apps::InstalledApp> {
+    installed_apps::list_installed_apps()
 }
 
 #[tauri::command]
@@ -226,7 +248,11 @@ pub fn run() {
             sync_all_buttons,
             apply_tft_settings,
             trigger_touch_calibrate,
-            send_test_agent
+            send_test_agent,
+            detect_agent_hooks,
+            install_agent_hooks,
+            uninstall_agent_hook,
+            list_installed_apps
         ])
         .run(tauri::generate_context!())
         .expect("error while running EnderDeck Companion");

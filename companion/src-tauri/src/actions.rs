@@ -46,7 +46,11 @@ fn launch_app(app: &str) {
             "code" => "code",
             other => other,
         };
-        let _ = Command::new("cmd").args(["/C", "start", "", target]).spawn();
+        if std::path::Path::new(target).is_file() {
+            let _ = open::that(target);
+        } else {
+            let _ = Command::new("cmd").args(["/C", "start", "", target]).spawn();
+        }
     }
     #[cfg(target_os = "macos")]
     {
@@ -224,6 +228,122 @@ pub fn trigger_media(cmd: &str) {
                 .args(["set-source-mute", "@DEFAULT_SOURCE@", "toggle"])
                 .spawn();
         }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn get_windows_endpoint_volume(capture: bool) -> Option<(u8, bool)> {
+    let mut out: Option<(u8, bool)> = None;
+    with_windows_endpoint(capture, |ep_vol| unsafe {
+        let scalar = ep_vol.GetMasterVolumeLevelScalar()?;
+        let muted = ep_vol.GetMute()?.as_bool();
+        let pct = (scalar * 100.0).round().clamp(0.0, 100.0) as u8;
+        out = Some((pct, muted));
+        Ok(())
+    });
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn pactl_parse_pct(s: &str) -> Option<u8> {
+    for tok in s.split_whitespace() {
+        if let Some(num) = tok.strip_suffix('%') {
+            if let Ok(v) = num.parse::<u16>() {
+                return Some(v.min(100) as u8);
+            }
+        }
+    }
+    None
+}
+
+pub fn get_system_volume() -> Option<(u8, bool)> {
+    #[cfg(target_os = "windows")]
+    {
+        get_windows_endpoint_volume(false)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = Command::new("osascript")
+            .args(["-e", "get {output volume, output muted} of (get volume settings)"])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let s = String::from_utf8_lossy(&out.stdout);
+        let mut parts = s.trim().split(',');
+        let vol = parts.next()?.trim().parse::<u16>().ok()?.min(100) as u8;
+        let muted = parts.next()?.trim().eq_ignore_ascii_case("true");
+        Some((vol, muted))
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let v_out = Command::new("pactl")
+            .args(["get-sink-volume", "@DEFAULT_SINK@"])
+            .output()
+            .ok()?;
+        let m_out = Command::new("pactl")
+            .args(["get-sink-mute", "@DEFAULT_SINK@"])
+            .output()
+            .ok()?;
+        if !v_out.status.success() || !m_out.status.success() {
+            return None;
+        }
+        let vol = pactl_parse_pct(&String::from_utf8_lossy(&v_out.stdout))?;
+        let muted = String::from_utf8_lossy(&m_out.stdout)
+            .to_lowercase()
+            .contains("yes");
+        Some((vol, muted))
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    {
+        None
+    }
+}
+
+pub fn get_mic_volume() -> Option<(u8, bool)> {
+    #[cfg(target_os = "windows")]
+    {
+        get_windows_endpoint_volume(true)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = Command::new("osascript")
+            .args(["-e", "get input volume of (get volume settings)"])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let vol = String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .parse::<u16>()
+            .ok()?
+            .min(100) as u8;
+        Some((vol, vol == 0))
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let v_out = Command::new("pactl")
+            .args(["get-source-volume", "@DEFAULT_SOURCE@"])
+            .output()
+            .ok()?;
+        let m_out = Command::new("pactl")
+            .args(["get-source-mute", "@DEFAULT_SOURCE@"])
+            .output()
+            .ok()?;
+        if !v_out.status.success() || !m_out.status.success() {
+            return None;
+        }
+        let vol = pactl_parse_pct(&String::from_utf8_lossy(&v_out.stdout))?;
+        let muted = String::from_utf8_lossy(&m_out.stdout)
+            .to_lowercase()
+            .contains("yes");
+        Some((vol, muted))
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    {
+        None
     }
 }
 

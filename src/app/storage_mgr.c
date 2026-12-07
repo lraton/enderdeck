@@ -2,6 +2,8 @@
 #include "app_state.h"
 #include "hal/storage_sd.h"
 #include "hal/storage_usb.h"
+#include "hal/flash_w25q.h"
+#include "hal/buzzer.h"
 #include "proto/protocol.h"
 #include "ff.h"
 #include "ff_gen_drv.h"
@@ -23,7 +25,38 @@ static void load_deck_txt(const char *path, uint32_t now_ms)
         return;
     }
 
+    /* Pass 1: compute CRC32 of DECK.TXT to avoid re-installing on every boot */
+    uint32_t crc_state = 0xFFFFFFFFUL;
+    uint32_t total_bytes = 0U;
+    uint8_t chunk[128];
+    UINT br = 0U;
+    while (f_read(&fp, chunk, sizeof(chunk), &br) == FR_OK && br > 0U) {
+        crc_state = flash_w25q_crc32_update(crc_state, chunk, br);
+        total_bytes += br;
+    }
+    (void)f_close(&fp);
+
+    if (total_bytes == 0U) {
+        return;
+    }
+    uint32_t file_crc = ~crc_state;
+    if (file_crc == 0U) {
+        file_crc = 1U;
+    }
+
+    static deck_btn_t s_tmp_deck[DECK_PAGES][DECK_BTNS_PAGE];
+    uint32_t saved_src_crc = 0U;
+    if (deck_cfg_load(s_tmp_deck, &saved_src_crc) && saved_src_crc == file_crc) {
+        return;
+    }
+
+    /* Pass 2: apply lines and persist to onboard W25Q64 Flash */
+    if (f_open(&fp, path, FA_READ) != FR_OK) {
+        return;
+    }
+
     char line[192];
+    uint16_t applied = 0U;
     while (f_gets(line, sizeof(line), &fp) != NULL) {
         size_t len = strlen(line);
         while (len > 0U && (line[len - 1U] == '\r' || line[len - 1U] == '\n')) {
@@ -31,9 +64,18 @@ static void load_deck_txt(const char *path, uint32_t now_ms)
         }
         if (len > 2U && line[0] == '{') {
             protocol_process_line(line, now_ms);
+            applied++;
         }
     }
     (void)f_close(&fp);
+
+    if (applied > 0U) {
+        app_state_copy_deck(s_tmp_deck);
+        if (deck_cfg_save(s_tmp_deck, file_crc)) {
+            buzzer_play(BUZZ_CONFIRM);
+            app_state_push_notify("DECK", "Installed to Flash", "You can safely remove SD/USB", now_ms);
+        }
+    }
 }
 
 static uint8_t scan_root_dir(const char *drive, storage_entry_t *out)

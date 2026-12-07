@@ -142,6 +142,8 @@ void app_state_set_appearance_and_power(uint8_t ui_style, uint8_t dim_idx, uint8
 void app_state_set_deck_btn(uint8_t page, uint8_t idx, const char *id,
                             const char *label, uint32_t color, bool toggle);
 void app_state_toggle_deck_btn(uint8_t page, uint8_t idx);
+void app_state_load_deck(const deck_btn_t deck[DECK_PAGES][DECK_BTNS_PAGE]);
+void app_state_copy_deck(deck_btn_t out[DECK_PAGES][DECK_BTNS_PAGE]);
 
 void app_state_upsert_agent(const char *id, const char *name, agent_kind_t kind,
                             const char *model, agent_state_t state,

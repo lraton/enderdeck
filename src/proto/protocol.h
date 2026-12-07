@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#define ENDERDECK_FW_VERSION "0.6.0"
+
 void protocol_set_cfg_save_cb(void (*cb)(void));
 void protocol_set_cal_cb(void (*cb)(void));
 void protocol_process_line(const char *line, uint32_t now_ms);

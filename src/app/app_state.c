@@ -474,3 +474,20 @@ void app_state_set_storage(bool is_usb, bool mounted, uint8_t count,
     s_state.rev++;
     unlock();
 }
+
+void app_state_load_deck(const deck_btn_t deck[DECK_PAGES][DECK_BTNS_PAGE])
+{
+    if (deck == NULL) { return; }
+    lock();
+    memcpy(s_state.deck, deck, sizeof(s_state.deck));
+    s_state.rev++;
+    unlock();
+}
+
+void app_state_copy_deck(deck_btn_t out[DECK_PAGES][DECK_BTNS_PAGE])
+{
+    if (out == NULL) { return; }
+    lock();
+    memcpy(out, s_state.deck, sizeof(s_state.deck));
+    unlock();
+}

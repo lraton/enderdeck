@@ -20,12 +20,15 @@ import { ICON_PRESETS, renderDeckIcon } from "./icons";
 import {
   apiApplyTft,
   apiCheckForUpdates,
+  apiDetectAgentHooks,
   apiGetAgents,
   apiGetAppVersion,
   apiGetAutostart,
   apiGetConfig,
   apiGetDiagnostics,
   apiGetStatus,
+  apiInstallAgentHooks,
+  apiListInstalledApps,
   apiOpenExternalUrl,
   apiSendTestAgent,
   apiTriggerCalibrate,
@@ -33,6 +36,7 @@ import {
   apiSetAutostart,
   apiSetSerial,
   apiSyncAllButtons,
+  apiUninstallAgentHook,
   apiUpdateButton,
 } from "./tauriBridge";
 import {
@@ -40,6 +44,8 @@ import {
   CompanionConfig,
   ConnectionStatus,
   DeckButton,
+  DetectedAgentHook,
+  InstalledApp,
   OsDiagnostics,
   TftSettings,
   UpdateCheckResult,
@@ -127,6 +133,10 @@ export default function App() {
   const [cfg, setCfg] = useState<CompanionConfig | null>(null);
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
   const [agents, setAgents] = useState<AgentRecord[]>([]);
+  const [detectedHooks, setDetectedHooks] = useState<DetectedAgentHook[]>([]);
+  const [hookBusy, setHookBusy] = useState(false);
+  const [installedApps, setInstalledApps] = useState<InstalledApp[]>([]);
+  const [appSearch, setAppSearch] = useState("");
   const [diag, setDiag] = useState<OsDiagnostics | null>(null);
   const [autostart, setAutostart] = useState(false);
   const [appVersion, setAppVersion] = useState("0.6.0");
@@ -153,12 +163,19 @@ export default function App() {
     }
   };
 
+  const refreshHooks = async () => {
+    const list = await apiDetectAgentHooks();
+    setDetectedHooks(list);
+  };
+
   useEffect(() => {
     apiGetConfig().then(setCfg);
     apiGetStatus().then(setStatus);
     apiGetDiagnostics().then(setDiag);
     apiGetAutostart().then(setAutostart);
     apiGetAppVersion().then(setAppVersion);
+    apiListInstalledApps().then(setInstalledApps);
+    refreshHooks();
 
     const id = setInterval(() => {
       apiGetStatus().then(setStatus);
@@ -166,6 +183,12 @@ export default function App() {
     }, 1500);
     return () => clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (tab === "agents") {
+      refreshHooks();
+    }
+  }, [tab]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -564,6 +587,64 @@ export default function App() {
                   </label>
                 </div>
 
+                {activeBtn.action_type === "app" && (
+                  <div className="field app-picker">
+                    <div className="row-between">
+                      <span>
+                        Installed Applications ({installedApps.length})
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-mini"
+                        onClick={async () => {
+                          const apps = await apiListInstalledApps();
+                          setInstalledApps(apps);
+                          notify(`Found ${apps.length} applications`);
+                        }}
+                      >
+                        <RefreshCw size={12} /> Refresh
+                      </button>
+                    </div>
+                    <input
+                      className="input-lg"
+                      value={appSearch}
+                      placeholder="Filter installed apps..."
+                      onChange={(e) => setAppSearch(e.target.value)}
+                    />
+                    <div className="app-picker-list">
+                      {installedApps
+                        .filter((a) => {
+                          const q = appSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            a.name.toLowerCase().includes(q) ||
+                            a.target.toLowerCase().includes(q)
+                          );
+                        })
+                        .map((app) => {
+                          const selected = activeBtn.action_value === app.target;
+                          return (
+                            <button
+                              key={`${app.source}-${app.name}-${app.target}`}
+                              type="button"
+                              className={`app-picker-item ${
+                                selected ? "app-picker-item-on" : ""
+                              }`}
+                              onClick={() =>
+                                updateSelected({ action_value: app.target })
+                              }
+                            >
+                              <span className="app-picker-name">{app.name}</span>
+                              <span className="app-picker-source">
+                                {app.source}
+                              </span>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+
                 <button className="btn-prim btn-lg" onClick={saveButton}>
                   <Save size={16} /> Apply &amp; Sync to TFT35
                 </button>
@@ -781,6 +862,150 @@ export default function App() {
 
         {tab === "agents" && (
           <div className="stack-col">
+            <section className="card">
+              <div className="section-head">
+                <div>
+                  <h3>Auto-Setup Agent Hooks</h3>
+                  <p className="muted">
+                    Scan installed AI agents on this PC and install EnderDeck
+                    status hooks automatically
+                  </p>
+                </div>
+                <div className="row-gap wrap">
+                  <button
+                    type="button"
+                    className="btn-sec"
+                    disabled={hookBusy}
+                    onClick={async () => {
+                      await refreshHooks();
+                      notify("Rescanned installed AI agents");
+                    }}
+                  >
+                    <RefreshCw size={14} /> Rescan
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-prim"
+                    disabled={
+                      hookBusy ||
+                      !detectedHooks.some(
+                        (h) => h.detected && h.supports_auto_install
+                      )
+                    }
+                    onClick={async () => {
+                      setHookBusy(true);
+                      try {
+                        const res = await apiInstallAgentHooks();
+                        await refreshHooks();
+                        if (res.errors.length > 0) {
+                          notify(`Hook setup error: ${res.errors[0]}`);
+                        } else if (res.installed.length > 0) {
+                          notify(
+                            `Installed hooks for ${res.installed.join(", ")}`
+                          );
+                        } else {
+                          notify("No auto-installable agents detected");
+                        }
+                      } catch (err) {
+                        notify(
+                          err instanceof Error
+                            ? err.message
+                            : "Failed to install hooks"
+                        );
+                      } finally {
+                        setHookBusy(false);
+                      }
+                    }}
+                  >
+                    <Sparkles size={14} /> Auto-Install Hooks
+                  </button>
+                </div>
+              </div>
+
+              <div className="agent-list">
+                {detectedHooks.map((h) => (
+                  <div key={h.kind} className="agent-row">
+                    <div>
+                      <div className="hook-title-row">
+                        <strong>{h.name}</strong>
+                        <span
+                          className={`pill ${
+                            h.detected ? "pill-ok" : "pill-muted"
+                          }`}
+                        >
+                          {h.detected ? "Detected" : "Not found"}
+                        </span>
+                        {h.installed && (
+                          <span className="pill pill-ok">Hook Active</span>
+                        )}
+                      </div>
+                      <div className="muted">{h.detail}</div>
+                      <div className="hook-meta">
+                        <code>{h.config_path}</code>
+                      </div>
+                    </div>
+                    <div className="row-gap">
+                      {h.installed ? (
+                        <button
+                          type="button"
+                          className="btn-sec"
+                          disabled={hookBusy}
+                          onClick={async () => {
+                            setHookBusy(true);
+                            try {
+                              const msg = await apiUninstallAgentHook(h.kind);
+                              await refreshHooks();
+                              notify(msg);
+                            } catch (err) {
+                              notify(
+                                err instanceof Error
+                                  ? err.message
+                                  : "Failed to remove hook"
+                              );
+                            } finally {
+                              setHookBusy(false);
+                            }
+                          }}
+                        >
+                          Remove
+                        </button>
+                      ) : h.supports_auto_install ? (
+                        <button
+                          type="button"
+                          className="btn-sec"
+                          disabled={hookBusy}
+                          onClick={async () => {
+                            setHookBusy(true);
+                            try {
+                              const res = await apiInstallAgentHooks([h.kind]);
+                              await refreshHooks();
+                              if (res.errors.length > 0) {
+                                notify(res.errors[0]);
+                              } else {
+                                notify(`Installed ${h.name} hooks`);
+                              }
+                            } catch (err) {
+                              notify(
+                                err instanceof Error
+                                  ? err.message
+                                  : "Failed to install hook"
+                              );
+                            } finally {
+                              setHookBusy(false);
+                            }
+                          }}
+                        >
+                          Install
+                        </button>
+                      ) : (
+                        <span className="pill pill-muted">Manual</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
             <section className="card">
               <div className="section-head">
                 <div>

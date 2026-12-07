@@ -1,3 +1,4 @@
+use crate::actions::{get_mic_volume, get_system_volume};
 use crate::state::SharedState;
 use chrono::Local;
 use serde_json::json;
@@ -11,6 +12,8 @@ pub fn start_telemetry_worker(state: SharedState) {
         let mut networks = Networks::new_with_refreshed_list();
         let mut disks = Disks::new_with_refreshed_list();
         let mut last_track_pkt = String::new();
+        let mut last_vol_pkt = String::new();
+        let mut last_mic_pkt = String::new();
         let mut track_tick: u32 = 0;
 
         loop {
@@ -48,7 +51,9 @@ pub fn start_telemetry_worker(state: SharedState) {
             let hm = now.format("%H:%M").to_string();
             let dt = now.format("%a %d %b").to_string();
 
-            let track_pkt = if let Some(np) = crate::media_session::get_now_playing() {
+            let now_playing = crate::media_session::get_now_playing();
+            let is_playing = now_playing.as_ref().map(|np| np.playing).unwrap_or(false);
+            let track_pkt = if let Some(np) = now_playing {
                 json!({
                     "t": "track",
                     "title": np.title,
@@ -69,8 +74,45 @@ pub fn start_telemetry_worker(state: SharedState) {
             };
             track_tick = track_tick.wrapping_add(1);
 
+            let (connected, skip_audio) = {
+                let guard = state.lock().unwrap();
+                let skip = guard
+                    .last_tft_audio_rx
+                    .map(|t| t.elapsed() < Duration::from_millis(1500))
+                    .unwrap_or(false);
+                (guard.status.connected, skip)
+            };
+
+            let (vol_pkt_opt, mic_pkt_opt) = if connected && !skip_audio {
+                let master = get_system_volume();
+                let mic = get_mic_volume();
+                let v_pkt = master.map(|(mv, mm)| {
+                    let mic_m = mic.map(|x| x.1).unwrap_or(false);
+                    json!({
+                        "t": "vol",
+                        "v": mv,
+                        "m": if mm { 1 } else { 0 },
+                        "mic": if mic_m { 1 } else { 0 },
+                        "play": if is_playing { 1 } else { 0 }
+                    })
+                    .to_string()
+                });
+                let m_pkt = mic.map(|(mic_v, mic_m)| {
+                    json!({
+                        "t": "mix",
+                        "ch": 1,
+                        "v": mic_v,
+                        "m": if mic_m { 1 } else { 0 }
+                    })
+                    .to_string()
+                });
+                (v_pkt, m_pkt)
+            } else {
+                (None, None)
+            };
+
             let mut guard = state.lock().unwrap();
-            if guard.status.connected && guard.tx_queue.len() < 24 {
+            if guard.status.connected && guard.tx_queue.len() < 48 {
                 let sys_pkt = json!({
                     "t": "sys",
                     "cpu": cpu,
@@ -95,8 +137,22 @@ pub fn start_telemetry_worker(state: SharedState) {
                     last_track_pkt = track_pkt.clone();
                     guard.tx_queue.push(track_pkt);
                 }
+                if let Some(vp) = vol_pkt_opt {
+                    if vp != last_vol_pkt {
+                        last_vol_pkt = vp.clone();
+                        guard.tx_queue.push(vp);
+                    }
+                }
+                if let Some(mp) = mic_pkt_opt {
+                    if mp != last_mic_pkt {
+                        last_mic_pkt = mp.clone();
+                        guard.tx_queue.push(mp);
+                    }
+                }
             } else if !guard.status.connected {
                 last_track_pkt.clear();
+                last_vol_pkt.clear();
+                last_mic_pkt.clear();
             }
         }
     });

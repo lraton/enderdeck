@@ -36,7 +36,7 @@
 
 ## Desktop Companion App (Windows · macOS · Linux)
 
-The cross-platform **EnderDeck Companion** (built with **Tauri v2 + Rust + React**) runs quietly in your system tray, streams live PC telemetry, syncs **Windows Now Playing** track metadata & progress bar, drives **Windows Core Audio** (Master + Mic + native Media Keys), hosts the local AI Agents HTTP bridge (`http://127.0.0.1:17350`), and lets you configure every TFT setting remotely — including **Startup Page & Subpage** and **remote 5-point touch calibration**.
+The cross-platform **EnderDeck Companion** (built with **Tauri v2 + Rust + React**) runs quietly in your system tray and automatically syncs your Deck layout, active AI agents, two-way **Master & Mic volume**, **Now Playing** track metadata, and live PC telemetry on connect. It also includes a **cross-platform installed app picker**, **one-click AI agent hook setup** (`http://127.0.0.1:17350` for Antigravity, Claude Code, Cursor, and Codex CLI), and remote configuration for every TFT setting — including **Startup Page & Subpage** and **5-point touch calibration**.
 
 > Download pre-built binaries (`.bin` firmware + `.exe`/`.msi` Windows, `.dmg` macOS, `.deb`/`.AppImage` Linux) from **[GitHub Releases](https://github.com/lraton/tft35deck/releases)**.
 
@@ -56,13 +56,13 @@ The cross-platform **EnderDeck Companion** (built with **Tauri v2 + Rust + React
 - **Vertical Modules + Horizontal Pages:**
   - Swipe vertically (or tap the right-edge pill rail) to switch between **6 modules**: **Deck**, **Telemetry**, **Audio & Music**, **AI Agents**, **Storage**, and **Settings**.
   - Swipe horizontally (or tap the bottom pill dots) to flip pages within each module (e.g., Deck Page 1/2, Audio Faders ↔ Music Player, Agents carousel, SD ↔ USB).
-  - **Blinking Green HUD Link Dot:** Instant visual link indicator next to the top clock (blinking green when `LIVE`, solid red when offline) plus configurable **Startup Page & Subpage**.
+  - **Blinking Green HUD Link Dot & Startup Splashscreen:** Branded LVGL startup splashscreen (EnderDeck monogram + boot progress bar, tap to skip), instant visual link indicator next to the top clock (blinking green when `LIVE`, solid red when offline), and configurable **Startup Page & Subpage**.
 - **Multithreaded FreeRTOS Architecture:**
   - `Task_Hardware` (1 ms): Rotary encoder quadrature decoding, short/long press, buzzer chimes, knob WS2812B LEDs.
   - `Task_Serial` (10 ms): Mutex-protected, non-blocking `USART2` NDJSON link (`115200` baud) to the PC companion app.
   - `Task_UI` (5 ms): **LVGL 8.4** over 16-bit FSMC 8080 (`480×320`) with persistent 26 px top status bar and 3 non-blocking overlays (Agent Approval Banner, Encoder Volume/Backlight OSD, Notification Toast).
   - `Task_Storage` (5 ms): Hot-plug **read-only** FatFs mounting for **SD card (`0:`)** and **USB-A flash drive (`1:`)** with offline `DECK.TXT` profile loading.
-- **ASCII-Art AI Agent Console:** Full-page horizontal carousel per active agent with monochrome/tinted ASCII logos (**Claude**, **Antigravity**, **Cursor**, **GitHub Copilot**, **Codex**, **Generic**), live model/uptime metadata, and large **CONFIRM / DENY** buttons.
+- **ASCII-Art AI Agent Console & Auto-Setup Hooks:** Full-page horizontal carousel per active agent with monochrome/tinted ASCII logos (**Claude**, **Antigravity**, **Cursor**, **GitHub Copilot**, **Codex**, **Generic**), live model/uptime metadata, and large **CONFIRM / DENY** buttons — paired with the Companion's **Auto-Setup Agent Hooks** scanner for one-click hook installation.
 - **5-Point Touch Calibration & Granular Device Settings:** Automatic 5-point calibration (4 corners + center) on first boot after every firmware flash (or by holding the knob at power-on), plus independent buzzer toggles (**Master**, **Touch**, **Encoder**, **Agent Alert**) persisted on the onboard **W25Q64** SPI Flash — never writes to your SD card.
 - **Host-Customizable Over Serial:** Button labels, colors, toggles, telemetry, mixer, track metadata, clock, agent states, and notifications are all driven dynamically via [PROTOCOL.md](PROTOCOL.md).
 
@@ -125,11 +125,12 @@ The post-build script (`scripts/post_rename_bin.py`) generates the bootloader-re
 
 ## Offline Customization (`DECK.TXT`)
 
-Place a `DECK.TXT` file in the root of your SD card (`0:/DECK.TXT`) or USB flash drive (`1:/DECK.TXT`) with one NDJSON `btn_set` command per line:
+Export `DECK.TXT` from the Companion App (or create it manually) and place it in the root of a FAT32 SD card (`0:/DECK.TXT`) or USB flash drive (`1:/DECK.TXT`) with one NDJSON `btn_set` command per line:
 ```json
 {"t":"btn_set","p":0,"i":0,"id":"browser","lbl":"Browser","col":3718648,"on":0}
 {"t":"btn_set","p":0,"i":1,"id":"terminal","lbl":"Terminal","col":4184437,"on":0}
 ```
+On insert or boot, EnderDeck installs the layout once into onboard **W25Q64 Flash** (tracked by CRC32), so you can safely remove the SD/USB afterward — or leave it inserted without re-applying on reboot unless the file changes.
 
 ---
 
@@ -138,6 +139,13 @@ Place a `DECK.TXT` file in the root of your SD card (`0:/DECK.TXT`) or USB flash
 - Wire protocol specification: [PROTOCOL.md](PROTOCOL.md)
 - Python USB-TTL test simulator: [tools/mock_companion.py](tools/mock_companion.py)
 - Cross-platform Companion App plan (Windows / macOS / Linux): [companion/README.md](companion/README.md)
+
+## Roadmap / TODO
+
+- [ ] **Mobile Display Mode (Phone as Deck):** Use a smartphone or tablet in place of the TFT35 hardware screen to run the EnderDeck UI over the local network.
+- [ ] **Homelab Firmware & Docker Companion (e.g., ZimaOS):** Add homelab-focused TFT35 views (server health, containers, services) paired with a Docker Compose Companion service and web UI for configuring it directly on a server/homelab.
+
+---
 
 ## License
 
