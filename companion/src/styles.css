@@ -317,6 +317,24 @@ body {
   background: var(--tab-active-bg);
 }
 
+.tab-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
 .content {
   flex: 1;
 }
@@ -742,6 +760,40 @@ body {
 .hint {
   color: var(--warn);
   font-size: 12px;
+}
+
+.update-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+
+.update-available {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+}
+
+.update-ok {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.update-err {
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-border);
+}
+
+.update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .toast {

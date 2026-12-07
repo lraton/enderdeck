@@ -65,11 +65,17 @@ pub struct AgentRecord {
     pub decision: Option<String>, // "confirm" | "deny"
 }
 
+fn default_auto_update() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompanionConfig {
     pub preferred_port: Option<String>,
     pub baud_rate: u32,
     pub autostart: bool,
+    #[serde(default = "default_auto_update")]
+    pub auto_update: bool,
     pub tft: TftSettings,
     pub buttons: Vec<DeckButton>,
 }
@@ -123,6 +129,7 @@ impl Default for CompanionConfig {
             preferred_port: None,
             baud_rate: 115200,
             autostart: false,
+            auto_update: true,
             tft: TftSettings::default(),
             buttons,
         }

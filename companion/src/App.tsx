@@ -7,6 +7,7 @@ import {
   Copy,
   Crosshair,
   Download,
+  ExternalLink,
   Grid2X2,
   RefreshCw,
   Save,
@@ -18,13 +19,17 @@ import {
 import { ICON_PRESETS, renderDeckIcon } from "./icons";
 import {
   apiApplyTft,
+  apiCheckForUpdates,
   apiGetAgents,
+  apiGetAppVersion,
   apiGetAutostart,
   apiGetConfig,
   apiGetDiagnostics,
   apiGetStatus,
+  apiOpenExternalUrl,
   apiSendTestAgent,
   apiTriggerCalibrate,
+  apiSetAutoUpdate,
   apiSetAutostart,
   apiSetSerial,
   apiSyncAllButtons,
@@ -37,6 +42,7 @@ import {
   DeckButton,
   OsDiagnostics,
   TftSettings,
+  UpdateCheckResult,
 } from "./types";
 
 type Tab = "deck" | "tft" | "agents" | "os";
@@ -123,6 +129,9 @@ export default function App() {
   const [agents, setAgents] = useState<AgentRecord[]>([]);
   const [diag, setDiag] = useState<OsDiagnostics | null>(null);
   const [autostart, setAutostart] = useState(false);
+  const [appVersion, setAppVersion] = useState("0.6.0");
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
 
   const [deckPage, setDeckPage] = useState<0 | 1>(0);
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -149,6 +158,7 @@ export default function App() {
     apiGetStatus().then(setStatus);
     apiGetDiagnostics().then(setDiag);
     apiGetAutostart().then(setAutostart);
+    apiGetAppVersion().then(setAppVersion);
 
     const id = setInterval(() => {
       apiGetStatus().then(setStatus);
@@ -171,6 +181,47 @@ export default function App() {
       return () => mq.removeEventListener("change", apply);
     }
   }, [themeMode]);
+
+  useEffect(() => {
+    if (!cfg?.auto_update) return;
+    let cancelled = false;
+    const run = async () => {
+      const res = await apiCheckForUpdates(diag?.os, status?.fw_version);
+      if (!cancelled) {
+        setUpdateInfo(res);
+      }
+    };
+    const timer = setTimeout(run, 2500);
+    const interval = setInterval(run, 6 * 60 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      clearInterval(interval);
+    };
+  }, [cfg?.auto_update, diag?.os, status?.fw_version]);
+
+  const runUpdateCheck = async (silent = false) => {
+    setCheckingUpdate(true);
+    try {
+      const res = await apiCheckForUpdates(diag?.os, status?.fw_version);
+      setUpdateInfo(res);
+      if (!silent) {
+        if (res.status === "error") {
+          notify(res.error || "Update check failed");
+        } else if (res.status === "available" && res.firmwareStatus === "available") {
+          notify(`Companion & Firmware v${res.latestVersion} available`);
+        } else if (res.status === "available") {
+          notify(`Companion update v${res.latestVersion} available`);
+        } else if (res.firmwareStatus === "available") {
+          notify(`Firmware update v${res.latestVersion} available`);
+        } else {
+          notify(`Up to date (v${res.currentVersion})`);
+        }
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   if (!cfg || !status) {
     return <div className="loading">Loading EnderDeck Companion...</div>;
@@ -327,6 +378,10 @@ export default function App() {
         >
           <ShieldCheck size={16} />
           <span>OS &amp; Permissions</span>
+          {(updateInfo?.status === "available" ||
+            updateInfo?.firmwareStatus === "available") && (
+            <span className="tab-badge-dot" aria-label="Update available" />
+          )}
         </button>
       </nav>
 
@@ -850,6 +905,200 @@ export default function App() {
                 label="Launch on System Login (Tray)"
                 hint="Starts minimized in the system tray"
               />
+            </section>
+
+            <section className="card">
+              <div className="section-head">
+                <div>
+                  <h3>App &amp; Firmware Updates</h3>
+                  <p className="muted">
+                    Companion <code>v{appVersion}</code> · TFT35 Firmware{" "}
+                    {status.connected && status.fw_version ? (
+                      <code>v{status.fw_version.replace(/^[vV]/, "")}</code>
+                    ) : (
+                      "Not connected"
+                    )}
+                    {updateInfo && (
+                      <>
+                        {" "}
+                        · Last checked{" "}
+                        {new Date(updateInfo.checkedAt).toLocaleTimeString()}
+                      </>
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn-sec"
+                  disabled={checkingUpdate}
+                  onClick={() => runUpdateCheck(false)}
+                >
+                  <RefreshCw
+                    size={14}
+                    className={checkingUpdate ? "spin" : undefined}
+                  />
+                  {checkingUpdate ? "Checking..." : "Check for Updates"}
+                </button>
+              </div>
+
+              <Toggle
+                checked={cfg.auto_update ?? true}
+                onChange={async (next) => {
+                  setCfg({ ...cfg, auto_update: next });
+                  await apiSetAutoUpdate(next);
+                  notify(
+                    next
+                      ? "Automatic update checks enabled"
+                      : "Automatic update checks disabled"
+                  );
+                }}
+                label="Automatic Updates"
+                hint="Automatically check Companion & TFT35 firmware releases on launch and every 6 hours"
+              />
+
+              {updateInfo && updateInfo.status === "available" && (
+                <div className="update-banner update-available">
+                  <div className="diag-left">
+                    <Download size={20} color="#4ade80" />
+                    <div>
+                      <strong>
+                        Update available: v{updateInfo.latestVersion}
+                      </strong>
+                      <div className="muted">
+                        {updateInfo.releaseNotes
+                          ? updateInfo.releaseNotes.split("\n")[0].slice(0, 140)
+                          : "A newer EnderDeck Companion release is ready to download."}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="update-actions">
+                    <button
+                      type="button"
+                      className="btn-prim"
+                      onClick={() =>
+                        apiOpenExternalUrl(
+                          updateInfo.downloadUrl ?? updateInfo.releaseUrl
+                        )
+                      }
+                    >
+                      <Download size={14} /> Download Update
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-sec"
+                      onClick={() => apiOpenExternalUrl(updateInfo.releaseUrl)}
+                    >
+                      <ExternalLink size={14} /> Release Notes
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {updateInfo && updateInfo.status === "up-to-date" && (
+                <div className="update-banner update-ok">
+                  <div className="diag-left">
+                    <CheckCircle2 size={18} color="#4ade80" />
+                    <span>
+                      EnderDeck Companion v{updateInfo.currentVersion} is up to
+                      date.
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {updateInfo && updateInfo.status === "error" && (
+                <div className="update-banner update-err">
+                  <div className="diag-left">
+                    <AlertTriangle size={18} color="#f59e0b" />
+                    <div>
+                      <strong>Update check failed</strong>
+                      <div className="muted">{updateInfo.error}</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-sec"
+                    onClick={() => apiOpenExternalUrl(updateInfo.releaseUrl)}
+                  >
+                    <ExternalLink size={14} /> Open Releases
+                  </button>
+                </div>
+              )}
+
+              {updateInfo &&
+                updateInfo.status !== "error" &&
+                updateInfo.firmwareStatus === "available" && (
+                  <div className="update-banner update-available">
+                    <div className="diag-left">
+                      <Download size={20} color="#4ade80" />
+                      <div>
+                        <strong>
+                          TFT35 Firmware update available: v
+                          {updateInfo.firmwareCurrentVersion} → v
+                          {updateInfo.latestVersion}
+                        </strong>
+                        <div className="muted">
+                          Copy <code>{updateInfo.firmwareFileName}</code> to a
+                          FAT32 SD card and reset the TFT35.
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-prim"
+                      onClick={() =>
+                        apiOpenExternalUrl(
+                          updateInfo.firmwareDownloadUrl ??
+                            updateInfo.releaseUrl
+                        )
+                      }
+                    >
+                      <Download size={14} /> Download Firmware (.bin)
+                    </button>
+                  </div>
+                )}
+
+              {updateInfo &&
+                updateInfo.status !== "error" &&
+                updateInfo.firmwareStatus === "up-to-date" && (
+                  <div className="update-banner update-ok">
+                    <div className="diag-left">
+                      <CheckCircle2 size={18} color="#4ade80" />
+                      <span>
+                        TFT35 Firmware v{updateInfo.firmwareCurrentVersion} is up
+                        to date.
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+              {updateInfo &&
+                updateInfo.status !== "error" &&
+                updateInfo.firmwareStatus === "disconnected" && (
+                  <div className="update-banner update-ok">
+                    <div className="diag-left">
+                      <AlertTriangle size={18} color="#f59e0b" />
+                      <span>
+                        TFT35 not connected — connect via USB-TTL to check
+                        installed firmware.
+                      </span>
+                    </div>
+                    {updateInfo.firmwareDownloadUrl && (
+                      <button
+                        type="button"
+                        className="btn-sec"
+                        onClick={() =>
+                          apiOpenExternalUrl(
+                            updateInfo.firmwareDownloadUrl ??
+                              updateInfo.releaseUrl
+                          )
+                        }
+                      >
+                        <Download size={14} /> Download Latest .bin
+                      </button>
+                    )}
+                  </div>
+                )}
             </section>
 
             <section className="card">

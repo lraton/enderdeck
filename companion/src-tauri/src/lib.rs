@@ -49,6 +49,21 @@ fn set_serial_port(state: State<SharedState>, port: Option<String>, baud: u32) {
 }
 
 #[tauri::command]
+fn set_auto_update(state: State<SharedState>, enabled: bool) {
+    let mut guard = state.lock().unwrap();
+    guard.config.auto_update = enabled;
+    save_config(&guard.config);
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("Unsupported URL scheme".into());
+    }
+    open::that(&url).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn update_deck_button(state: State<SharedState>, btn: DeckButton) {
     let mut guard = state.lock().unwrap();
     if let Some(slot) = guard
@@ -205,6 +220,8 @@ pub fn run() {
             get_agents,
             get_diagnostics,
             set_serial_port,
+            set_auto_update,
+            open_external_url,
             update_deck_button,
             sync_all_buttons,
             apply_tft_settings,

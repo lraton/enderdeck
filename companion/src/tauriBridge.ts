@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import {
   AgentRecord,
@@ -7,6 +8,7 @@ import {
   DeckButton,
   OsDiagnostics,
   TftSettings,
+  UpdateCheckResult,
 } from "./types";
 
 const isTauri = () =>
@@ -16,6 +18,7 @@ const DEFAULT_CFG: CompanionConfig = {
   preferred_port: null,
   baud_rate: 115200,
   autostart: false,
+  auto_update: true,
   tft: {
     bright: 80,
     led_en: true,
@@ -135,4 +138,197 @@ export async function apiSetAutostart(on: boolean): Promise<void> {
   if (!isTauri()) return;
   if (on) await enable();
   else await disable();
+}
+
+const FALLBACK_APP_VERSION = "0.6.0";
+const GITHUB_REPO = "lraton/enderdeck";
+const RELEASES_PAGE_URL = `https://github.com/${GITHUB_REPO}/releases`;
+
+interface GitHubAsset {
+  name?: string;
+  browser_download_url?: string;
+}
+
+interface GitHubRelease {
+  tag_name?: string;
+  html_url?: string;
+  body?: string;
+  published_at?: string;
+  draft?: boolean;
+  assets?: GitHubAsset[];
+}
+
+export async function apiGetAppVersion(): Promise<string> {
+  if (!isTauri()) return FALLBACK_APP_VERSION;
+  try {
+    return await getVersion();
+  } catch {
+    return FALLBACK_APP_VERSION;
+  }
+}
+
+export async function apiSetAutoUpdate(enabled: boolean): Promise<void> {
+  if (!isTauri()) return;
+  return invoke("set_auto_update", { enabled });
+}
+
+export async function apiOpenExternalUrl(url: string): Promise<void> {
+  if (!isTauri()) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return;
+  }
+  return invoke("open_external_url", { url });
+}
+
+function compareSemver(a: string, b: string): number {
+  const clean = (v: string) =>
+    v
+      .trim()
+      .replace(/^[vV]/, "")
+      .split("-")[0]
+      .split(".")
+      .map((n) => parseInt(n, 10) || 0);
+  const pa = clean(a);
+  const pb = clean(b);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const da = pa[i] ?? 0;
+    const db = pb[i] ?? 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+function pickAssetUrl(assets: GitHubAsset[] | undefined, osName?: string): string | null {
+  if (!assets || assets.length === 0) return null;
+  const os = (osName ?? "").toLowerCase();
+  const findExt = (ext: string) =>
+    assets.find((a) => a.name?.toLowerCase().endsWith(ext))?.browser_download_url ?? null;
+
+  if (os.includes("win")) {
+    return findExt(".exe") ?? findExt(".msi");
+  }
+  if (os.includes("mac") || os.includes("darwin")) {
+    return findExt(".dmg");
+  }
+  if (os.includes("linux")) {
+    return findExt(".appimage") ?? findExt(".deb");
+  }
+  return findExt(".exe") ?? findExt(".dmg") ?? findExt(".appimage") ?? findExt(".deb");
+}
+
+function pickFirmwareAsset(
+  assets: GitHubAsset[] | undefined
+): { url: string; name: string } | null {
+  if (!assets || assets.length === 0) return null;
+  const preferred = assets.find((a) => {
+    const n = a.name?.toLowerCase() ?? "";
+    return n.endsWith(".bin") && (n.includes("enderdeck") || n.includes("tft35"));
+  });
+  const fallback = assets.find((a) => a.name?.toLowerCase().endsWith(".bin"));
+  const chosen = preferred ?? fallback;
+  if (chosen?.browser_download_url && chosen.name) {
+    return { url: chosen.browser_download_url, name: chosen.name };
+  }
+  return null;
+}
+
+export async function apiCheckForUpdates(
+  osName?: string,
+  fwVersion?: string | null
+): Promise<UpdateCheckResult> {
+  const currentVersion = await apiGetAppVersion();
+  const firmwareCurrentVersion = fwVersion?.trim().replace(/^[vV]/, "") || null;
+  const checkedAt = new Date().toISOString();
+  const headers = { Accept: "application/vnd.github+json" };
+
+  try {
+    let release: GitHubRelease | null = null;
+    const latestRes = await fetch(
+      `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
+      { headers }
+    );
+
+    if (latestRes.status === 404) {
+      const listRes = await fetch(
+        `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=5`,
+        { headers }
+      );
+      if (!listRes.ok) {
+        throw new Error(`GitHub API returned HTTP ${listRes.status}`);
+      }
+      const releases = (await listRes.json()) as GitHubRelease[];
+      release =
+        releases.find(
+          (r) => !r.draft && typeof r.tag_name === "string" && /^v?\d+\.\d+/i.test(r.tag_name)
+        ) ?? null;
+
+      if (!release) {
+        return {
+          status: "up-to-date",
+          currentVersion,
+          latestVersion: currentVersion,
+          releaseUrl: RELEASES_PAGE_URL,
+          downloadUrl: null,
+          releaseNotes: null,
+          publishedAt: null,
+          checkedAt,
+          firmwareStatus: firmwareCurrentVersion ? "up-to-date" : "disconnected",
+          firmwareCurrentVersion,
+          firmwareDownloadUrl: null,
+          firmwareFileName: null,
+        };
+      }
+    } else if (!latestRes.ok) {
+      throw new Error(`GitHub API returned HTTP ${latestRes.status}`);
+    } else {
+      release = (await latestRes.json()) as GitHubRelease;
+    }
+
+    const rawTag = release.tag_name ?? "";
+    const latestVersion = rawTag.replace(/^[vV]/, "") || currentVersion;
+    const releaseUrl = release.html_url || RELEASES_PAGE_URL;
+    const isNewer = compareSemver(latestVersion, currentVersion) > 0;
+    const fwAsset = pickFirmwareAsset(release.assets);
+    const fwNewer = firmwareCurrentVersion
+      ? compareSemver(latestVersion, firmwareCurrentVersion) > 0
+      : false;
+    const firmwareStatus = !firmwareCurrentVersion
+      ? "disconnected"
+      : fwNewer
+      ? "available"
+      : "up-to-date";
+
+    return {
+      status: isNewer ? "available" : "up-to-date",
+      currentVersion,
+      latestVersion,
+      releaseUrl,
+      downloadUrl: isNewer ? pickAssetUrl(release.assets, osName) ?? releaseUrl : null,
+      releaseNotes: release.body?.trim() || null,
+      publishedAt: release.published_at ?? null,
+      checkedAt,
+      firmwareStatus,
+      firmwareCurrentVersion,
+      firmwareDownloadUrl: fwAsset?.url ?? releaseUrl,
+      firmwareFileName: fwAsset?.name ?? "BIGTREE_TFT35_V3.0_E3.EnderDeck.bin",
+    };
+  } catch (err) {
+    return {
+      status: "error",
+      currentVersion,
+      latestVersion: null,
+      releaseUrl: RELEASES_PAGE_URL,
+      downloadUrl: null,
+      releaseNotes: null,
+      publishedAt: null,
+      checkedAt,
+      error: err instanceof Error ? err.message : "Failed to check for updates",
+      firmwareStatus: "error",
+      firmwareCurrentVersion,
+      firmwareDownloadUrl: null,
+      firmwareFileName: null,
+    };
+  }
 }

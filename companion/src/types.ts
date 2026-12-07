@@ -28,6 +28,7 @@ export interface CompanionConfig {
   preferred_port: string | null;
   baud_rate: number;
   autostart: boolean;
+  auto_update: boolean;
   tft: TftSettings;
   buttons: DeckButton[];
 }
@@ -61,4 +62,20 @@ export interface OsDiagnostics {
   os: string;
   session_type: string;
   items: PermissionItem[];
+}
+
+export interface UpdateCheckResult {
+  status: "up-to-date" | "available" | "error";
+  currentVersion: string;
+  latestVersion: string | null;
+  releaseUrl: string;
+  downloadUrl: string | null;
+  releaseNotes: string | null;
+  publishedAt: string | null;
+  checkedAt: string;
+  error?: string;
+  firmwareStatus: "up-to-date" | "available" | "disconnected" | "error";
+  firmwareCurrentVersion: string | null;
+  firmwareDownloadUrl: string | null;
+  firmwareFileName: string | null;
 }
