@@ -75,6 +75,10 @@ jobs:
         working-directory: companion
         run: npm ci || npm install
 
+      - name: Clean stale bundle outputs
+        shell: bash
+        run: rm -rf companion/src-tauri/target/release/bundle companion/src-tauri/target/*/release/bundle
+
       - name: Build Tauri bundle (macOS Universal)
         if: matrix.target == 'macos'
         working-directory: companion
@@ -85,7 +89,11 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npm run tauri build -- --target universal-apple-darwin
+        run: |
+          if [ -z "${APPLE_CERTIFICATE:-}" ]; then
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          fi
+          npm run tauri build -- --target universal-apple-darwin
 
       - name: Verify macOS Universal binary and code signature
         if: matrix.target == 'macos'

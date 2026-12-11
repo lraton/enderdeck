@@ -288,17 +288,40 @@ function compareSemver(a: string, b: string): number {
   return 0;
 }
 
-function pickAssetUrl(assets: GitHubAsset[] | undefined, osName?: string): string | null {
+function extractVersionFromAssets(assets: GitHubAsset[] | undefined): string | null {
   if (!assets || assets.length === 0) return null;
+  let best: string | null = null;
+  for (const a of assets) {
+    const name = a.name ?? "";
+    const m = name.match(/_(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)_/);
+    if (!m) continue;
+    const ver = m[1];
+    if (!best || compareSemver(ver, best) > 0) {
+      best = ver;
+    }
+  }
+  return best;
+}
+
+function pickAssetUrl(
+  assets: GitHubAsset[] | undefined,
+  osName?: string,
+  preferredVersion?: string
+): string | null {
+  if (!assets || assets.length === 0) return null;
+  const verFiltered = preferredVersion
+    ? assets.filter((a) => (a.name ?? "").includes(`_${preferredVersion}_`))
+    : [];
+  const pool = verFiltered.length > 0 ? verFiltered : assets;
   const os = (osName ?? "").toLowerCase();
   const findExt = (ext: string) =>
-    assets.find((a) => a.name?.toLowerCase().endsWith(ext))?.browser_download_url ?? null;
+    pool.find((a) => a.name?.toLowerCase().endsWith(ext))?.browser_download_url ?? null;
 
   if (os.includes("win")) {
     return findExt(".exe") ?? findExt(".msi");
   }
   if (os.includes("mac") || os.includes("darwin")) {
-    const universalDmg = assets.find((a) => {
+    const universalDmg = pool.find((a) => {
       const n = a.name?.toLowerCase() ?? "";
       return n.endsWith(".dmg") && n.includes("universal");
     })?.browser_download_url;
@@ -344,26 +367,42 @@ export async function apiCheckForUpdates(
       throw new Error(`GitHub API returned HTTP ${listRes.status}`);
     }
     const releases = (await listRes.json()) as GitHubRelease[];
-    const semverReleases = releases.filter(
-      (r) => !r.draft && typeof r.tag_name === "string" && SEMVER_TAG_RE.test(r.tag_name.trim())
-    );
-    const stableReleases = semverReleases.filter(
-      (r) => !(r.tag_name ?? "").includes("-")
-    );
-    const pickHighest = (list: GitHubRelease[]) =>
-      list.reduce<GitHubRelease | null>((best, cur) => {
-        if (!best) return cur;
-        return compareSemver(cur.tag_name ?? "", best.tag_name ?? "") > 0 ? cur : best;
-      }, null);
+    interface ReleaseCandidate {
+      release: GitHubRelease;
+      version: string;
+      isRolling: boolean;
+    }
+    const candidates: ReleaseCandidate[] = [];
+    for (const r of releases) {
+      if (r.draft) continue;
+      const tag = (r.tag_name ?? "").trim();
+      if (SEMVER_TAG_RE.test(tag)) {
+        candidates.push({
+          release: r,
+          version: tag.replace(/^[vV]/, ""),
+          isRolling: false,
+        });
+      } else if (tag === "latest") {
+        const assetVer = extractVersionFromAssets(r.assets);
+        if (assetVer) {
+          candidates.push({
+            release: r,
+            version: assetVer,
+            isRolling: true,
+          });
+        }
+      }
+    }
 
-    const bestStable = pickHighest(stableReleases);
-    const bestAny = pickHighest(semverReleases);
-    const release =
-      bestStable && bestAny && compareSemver(bestAny.tag_name ?? "", bestStable.tag_name ?? "") > 0
-        ? bestAny
-        : bestStable ?? bestAny;
+    const chosen = candidates.reduce<ReleaseCandidate | null>((best, cur) => {
+      if (!best) return cur;
+      const cmp = compareSemver(cur.version, best.version);
+      if (cmp > 0) return cur;
+      if (cmp === 0 && best.isRolling && !cur.isRolling) return cur;
+      return best;
+    }, null);
 
-    if (!release) {
+    if (!chosen) {
       const rolling = releases.find((r) => !r.draft && r.tag_name === "latest") ?? null;
       const fwAsset = pickFirmwareAsset(rolling?.assets);
       return {
@@ -382,8 +421,8 @@ export async function apiCheckForUpdates(
       };
     }
 
-    const rawTag = release.tag_name ?? "";
-    const latestVersion = rawTag.trim().replace(/^[vV]/, "") || currentVersion;
+    const release = chosen.release;
+    const latestVersion = chosen.version;
     const releaseUrl = release.html_url || RELEASES_PAGE_URL;
     const isNewer = compareSemver(latestVersion, currentVersion) > 0;
     const fwAsset = pickFirmwareAsset(release.assets);
@@ -401,7 +440,7 @@ export async function apiCheckForUpdates(
       currentVersion,
       latestVersion,
       releaseUrl,
-      downloadUrl: isNewer ? pickAssetUrl(release.assets, osName) ?? releaseUrl : null,
+      downloadUrl: isNewer ? pickAssetUrl(release.assets, osName, latestVersion) ?? releaseUrl : null,
       releaseNotes: release.body?.trim() || null,
       publishedAt: release.published_at ?? null,
       checkedAt,
