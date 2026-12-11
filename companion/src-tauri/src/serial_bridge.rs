@@ -118,6 +118,7 @@ fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
     let mut last_rx = Instant::now();
     let mut last_hb = Instant::now();
     let mut verified_enderdeck = false;
+    let mut notified_connected = false;
     let mut synced_cfg = false;
     let mut synced_initial = false;
 
@@ -127,7 +128,7 @@ fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
     let mut rx_buf: Vec<u8> = Vec::with_capacity(512);
     let mut chunk = [0u8; 256];
 
-    loop {
+    'session: loop {
         if state.lock().unwrap().reconnect_requested {
             break;
         }
@@ -146,13 +147,13 @@ fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
         };
         for pkt in pending {
             if !write_packet(&mut port, pkt.as_bytes()) || !write_packet(&mut port, b"\n") {
-                return verified_enderdeck;
+                break 'session;
             }
         }
 
         if last_hb.elapsed() >= Duration::from_secs(2) {
             if !write_packet(&mut port, b"{\"t\":\"hb\"}\n") {
-                return verified_enderdeck;
+                break 'session;
             }
             last_hb = Instant::now();
         }
@@ -204,6 +205,15 @@ fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
                     }
                 }
 
+                if verified_enderdeck && !notified_connected {
+                    notified_connected = true;
+                    crate::notifications::notify_if_enabled(
+                        state,
+                        "EnderDeck TFT35 Connected",
+                        &format!("Connected on {}", port_name),
+                    );
+                }
+
                 if verified_enderdeck && !synced_initial {
                     synced_initial = true;
                     let pkts = build_initial_sync_packets(state);
@@ -214,6 +224,14 @@ fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
             Err(ref e) if e.kind() == ErrorKind::TimedOut => {}
             Err(_) => break,
         }
+    }
+
+    if notified_connected {
+        crate::notifications::notify_if_enabled(
+            state,
+            "EnderDeck TFT35 Disconnected",
+            &format!("Disconnected from {}", port_name),
+        );
     }
 
     verified_enderdeck

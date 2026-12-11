@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bot,
@@ -35,6 +35,7 @@ import {
   apiTriggerCalibrate,
   apiSetAutoUpdate,
   apiSetAutostart,
+  apiSetDeviceNotifications,
   apiSetSerial,
   apiSyncAllButtons,
   apiUninstallAgentHook,
@@ -144,6 +145,11 @@ export default function App() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [adbBusy, setAdbBusy] = useState(false);
+  const prevConnRef = useRef<{ serial: boolean; usb: boolean; initialized: boolean }>({
+    serial: false,
+    usb: false,
+    initialized: false,
+  });
 
   const [deckPage, setDeckPage] = useState<0 | 1>(0);
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -206,6 +212,40 @@ export default function App() {
       return () => mq.removeEventListener("change", apply);
     }
   }, [themeMode]);
+
+  useEffect(() => {
+    if (!status) return;
+    const prev = prevConnRef.current;
+    if (!prev.initialized) {
+      prevConnRef.current = {
+        serial: status.connected,
+        usb: status.usb_connected,
+        initialized: true,
+      };
+      return;
+    }
+    const enabled = cfg?.device_notifications ?? true;
+    if (enabled) {
+      if (status.connected !== prev.serial) {
+        notify(
+          status.connected
+            ? `TFT35 connected (${status.port ?? "serial"})`
+            : "TFT35 disconnected"
+        );
+      } else if (status.usb_connected !== prev.usb) {
+        notify(
+          status.usb_connected
+            ? "Android phone connected via USB"
+            : "Android phone disconnected"
+        );
+      }
+    }
+    prevConnRef.current = {
+      serial: status.connected,
+      usb: status.usb_connected,
+      initialized: true,
+    };
+  }, [status?.connected, status?.usb_connected, status?.port, cfg?.device_notifications]);
 
   useEffect(() => {
     if (!cfg?.auto_update) return;
@@ -1143,6 +1183,20 @@ export default function App() {
                 }}
                 label="Launch on System Login (Tray)"
                 hint="Starts minimized in the system tray"
+              />
+              <Toggle
+                checked={cfg.device_notifications ?? true}
+                onChange={async (next) => {
+                  setCfg({ ...cfg, device_notifications: next });
+                  await apiSetDeviceNotifications(next);
+                  notify(
+                    next
+                      ? "Device connect/disconnect notifications enabled"
+                      : "Device connect/disconnect notifications disabled"
+                  );
+                }}
+                label="Device Connect / Disconnect Notifications"
+                hint="Show OS notifications when TFT35 or Android phone connects or disconnects"
               />
             </section>
 

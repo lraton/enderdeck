@@ -3,6 +3,7 @@ mod agent_hooks;
 mod agents_http;
 mod installed_apps;
 mod media_session;
+mod notifications;
 mod permissions;
 mod serial_bridge;
 mod state;
@@ -83,6 +84,13 @@ fn set_serial_port(state: State<SharedState>, port: Option<String>, baud: u32) {
 fn set_auto_update(state: State<SharedState>, enabled: bool) {
     let mut guard = state.lock().unwrap();
     guard.config.auto_update = enabled;
+    save_config(&guard.config);
+}
+
+#[tauri::command]
+fn set_device_notifications(state: State<SharedState>, enabled: bool) {
+    let mut guard = state.lock().unwrap();
+    guard.config.device_notifications = enabled;
     save_config(&guard.config);
 }
 
@@ -253,6 +261,7 @@ pub fn run() {
             get_diagnostics,
             set_serial_port,
             set_auto_update,
+            set_device_notifications,
             open_external_url,
             update_deck_button,
             sync_all_buttons,

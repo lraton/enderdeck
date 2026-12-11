@@ -29,6 +29,7 @@ export interface CompanionConfig {
   baud_rate: number;
   autostart: boolean;
   auto_update: boolean;
+  device_notifications: boolean;
   tft: TftSettings;
   buttons: DeckButton[];
 }

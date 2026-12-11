@@ -22,6 +22,7 @@ const DEFAULT_CFG: CompanionConfig = {
   baud_rate: 115200,
   autostart: false,
   auto_update: true,
+  device_notifications: true,
   tft: {
     bright: 80,
     led_en: true,
@@ -239,6 +240,11 @@ export async function apiGetAppVersion(): Promise<string> {
 export async function apiSetAutoUpdate(enabled: boolean): Promise<void> {
   if (!isTauri()) return;
   return invoke("set_auto_update", { enabled });
+}
+
+export async function apiSetDeviceNotifications(enabled: boolean): Promise<void> {
+  if (!isTauri()) return;
+  return invoke("set_device_notifications", { enabled });
 }
 
 export async function apiOpenExternalUrl(url: string): Promise<void> {

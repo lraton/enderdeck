@@ -70,6 +70,10 @@ fn default_auto_update() -> bool {
     true
 }
 
+fn default_device_notifications() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompanionConfig {
     pub preferred_port: Option<String>,
@@ -77,6 +81,8 @@ pub struct CompanionConfig {
     pub autostart: bool,
     #[serde(default = "default_auto_update")]
     pub auto_update: bool,
+    #[serde(default = "default_device_notifications")]
+    pub device_notifications: bool,
     pub tft: TftSettings,
     pub buttons: Vec<DeckButton>,
 }
@@ -131,6 +137,7 @@ impl Default for CompanionConfig {
             baud_rate: 115200,
             autostart: false,
             auto_update: true,
+            device_notifications: true,
             tft: TftSettings::default(),
             buttons,
         }

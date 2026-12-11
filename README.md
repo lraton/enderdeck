@@ -4,9 +4,10 @@
 
 <h1 align="center">EnderDeck</h1>
 
-[![CI Firmware](https://img.shields.io/github/actions/workflow/status/lraton/tft35deck/build.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Firmware)](https://github.com/lraton/tft35deck/actions/workflows/build.yml)
-[![CI Companion](https://img.shields.io/github/actions/workflow/status/lraton/tft35deck/companion.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Companion)](https://github.com/lraton/tft35deck/actions/workflows/companion.yml)
-[![Releases](https://img.shields.io/github/v/release/lraton/tft35deck?include_prereleases&style=flat-square&color=4ADE80&label=Downloads)](https://github.com/lraton/tft35deck/releases)
+[![CI Firmware](https://img.shields.io/github/actions/workflow/status/lraton/enderdeck/build.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Firmware)](https://github.com/lraton/enderdeck/actions/workflows/build.yml)
+[![CI Companion](https://img.shields.io/github/actions/workflow/status/lraton/enderdeck/companion.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Companion)](https://github.com/lraton/enderdeck/actions/workflows/companion.yml)
+[![CI Android APK](https://img.shields.io/github/actions/workflow/status/lraton/enderdeck/android.yml?branch=main&style=flat-square&logo=android&logoColor=white&label=Android%20APK)](https://github.com/lraton/enderdeck/actions/workflows/android.yml)
+[![Releases](https://img.shields.io/github/v/release/lraton/enderdeck?include_prereleases&style=flat-square&color=4ADE80&label=Downloads)](https://github.com/lraton/enderdeck/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3FD975?style=flat-square)](LICENSE)
 [![MCU](https://img.shields.io/badge/MCU-STM32F207VCT6%20%40%20120MHz-38BDF8?style=flat-square&logo=stmicroelectronics&logoColor=white)](boards/tft35_e3_v30_stm32f207vc.json)
 [![RTOS](https://img.shields.io/badge/RTOS-FreeRTOS-A78BFA?style=flat-square)](include/FreeRTOSConfig.h)
@@ -34,11 +35,16 @@
 
 ---
 
-## Desktop Companion App (Windows · macOS · Linux)
+## Desktop Companion App (Windows · macOS Universal · Linux)
 
-The cross-platform **EnderDeck Companion** (built with **Tauri v2 + Rust + React**) runs quietly in your system tray and automatically syncs your Deck layout, active AI agents, two-way **Master & Mic volume**, **Now Playing** track metadata, and live PC telemetry on connect. It also includes a **cross-platform installed app picker**, **one-click AI agent hook setup** (`http://127.0.0.1:17350` for Antigravity, Claude Code, Cursor, and Codex CLI), and remote configuration for every TFT setting — including **Startup Page & Subpage** and **5-point touch calibration**.
+The cross-platform **EnderDeck Companion** (built with **Tauri v2 + Rust + React**) runs quietly in your system tray and automatically syncs your Deck layout, active AI agents, two-way **Master & Mic volume**, **Now Playing** track metadata (Windows SMTC, macOS Music/Spotify, Linux MPRIS), and live PC telemetry on connect. It also includes:
 
-> Download pre-built binaries (`.bin` firmware + `.exe`/`.msi` Windows, `.dmg` macOS, `.deb`/`.AppImage` Linux) from **[GitHub Releases](https://github.com/lraton/tft35deck/releases)**.
+- **Native Device Connect / Disconnect Notifications** when a TFT35 or Android phone connects or disconnects.
+- **Android USB Cable Bridge (`127.0.0.1:17351`)** with a **1-Click Android ADB Installer** in *OS & Permissions*.
+- **Cross-platform Installed App Picker** & **One-Click AI Agent Hook Setup** (`http://127.0.0.1:17350` for Antigravity, Claude Code, Cursor, and Codex CLI).
+- **Remote TFT35 Settings** (Startup Page & Subpage, 5-point touch calibration) and **Automatic Update Checks** for both Companion and firmware.
+
+> Download pre-built binaries (`.bin` firmware, `.exe`/`.msi` Windows, Universal `.dmg` macOS, `.deb`/`.AppImage` Linux, and `EnderDeck-Mobile.apk` Android) from **[GitHub Releases](https://github.com/lraton/enderdeck/releases)**.
 
 ### Windows 11 — Deck Editor & Icon Customization
 ![EnderDeck Companion on Windows 11](docs/static/img/companion_windows.png)
@@ -134,15 +140,29 @@ On insert or boot, EnderDeck installs the layout once into onboard **W25Q64 Flas
 
 ---
 
+## Android Mobile App (`mobile/` · `EnderDeck-Mobile.apk`)
+
+Turn any Android 8.0+ phone into a **landscape USB-cable EnderDeck** (no Wi-Fi required) with full TFT35 feature parity:
+
+- **2×8 Tactile Deck Grid**: Tap (`click`) and long-press (`long`) actions with haptic feedback and offline button caching.
+- **PC Telemetry, 4-Channel Mixer & Now Playing**: Live CPU/RAM/Disk/Net/Clock, Master/Mic/Headset/Music sliders, and media transport.
+- **AI Agents & Notifications**: Live agent status, one-tap Confirm / Deny prompts, and PC notification banners.
+- **Phone-Specific Settings**: AMOLED pure-black mode, Keep Screen Awake, Immersive Fullscreen, Auto-Dim timeout, Landscape orientation lock, and **Hardware Volume Keys Mode** (use physical phone volume buttons as a PC Master Volume or Brightness knob).
+
+See [mobile/README.md](mobile/README.md) for USB Debugging setup and local Gradle build instructions.
+
+---
+
 ## Companion App & Protocol
 
 - Wire protocol specification: [PROTOCOL.md](PROTOCOL.md)
 - Python USB-TTL test simulator: [tools/mock_companion.py](tools/mock_companion.py)
-- Cross-platform Companion App plan (Windows / macOS / Linux): [companion/README.md](companion/README.md)
+- Cross-platform Companion App guide (Windows / macOS / Linux): [companion/README.md](companion/README.md)
+- Android Landscape USB Deck (`EnderDeck-Mobile.apk`): [mobile/README.md](mobile/README.md)
 
 ## Roadmap / TODO
 
-- [ ] **Mobile Display Mode (Phone as Deck):** Use a smartphone or tablet in place of the TFT35 hardware screen to run the EnderDeck UI over the local network.
+- [x] **Mobile Display Mode (Phone as Deck):** Landscape Android APK (`mobile/`) mirroring the TFT35 experience over USB cable (`adb reverse tcp:17351 tcp:17351`).
 - [ ] **Homelab Firmware & Docker Companion (e.g., ZimaOS):** Add homelab-focused TFT35 views (server health, containers, services) paired with a Docker Compose Companion service and web UI for configuring it directly on a server/homelab.
 
 ---

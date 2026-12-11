@@ -16,7 +16,7 @@ const OS_VIEWS = [
     id: 'macos',
     label: 'macOS',
     img: '/img/companion_macos.png',
-    caption: 'Remote TFT Settings, Startup Page & Subpage selector, WS2812B halo, and 5-Point Touch Calibration.',
+    caption: 'Universal Apple Silicon + Intel DMG, Now Playing & two-way audio, Remote TFT Settings, and Touch Calibration.',
   },
   {
     id: 'linux',
@@ -185,11 +185,11 @@ export default function Home(): JSX.Element {
           <div className={styles.companionHeader}>
             <div>
               <div className={styles.sectionKicker}>03 / COMPANION APP</div>
-              <h2 className={styles.sectionH2}>Native desktop tray app for every OS</h2>
+              <h2 className={styles.sectionH2}>Native desktop &amp; Android USB companion</h2>
               <p className={styles.lead}>
                 Auto-sync your 16-key Deck, two-way audio mixer, and Now Playing metadata on
-                connect, pick installed apps, auto-install AI agent hooks, and tune every TFT35
-                setting straight from your desktop.
+                connect, get OS notifications when your TFT35 or Android phone connects, auto-setup
+                AI agent hooks, or plug in an Android phone over USB cable as a landscape deck.
               </p>
             </div>
             <div className={styles.companionActions}>

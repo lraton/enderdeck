@@ -46,7 +46,7 @@ export default function Downloads(): JSX.Element {
             <h2 className={styles.sectionTitle}>STM32F207VCT6 Firmware</h2>
             <div className={styles.fwCard}>
               <div className={styles.fwInfo}>
-                <div className={styles.badge}>v0.7.0 · BTT TFT35 E3 V3.0</div>
+                <div className={styles.badge}>v0.8.0 · BTT TFT35 E3 V3.0</div>
                 <h3>BIGTREE_TFT35_V3.0_E3.EnderDeck.bin</h3>
                 <p>
                   Linked at <code>0x08008000</code> for the stock 32 KB BigTreeTech SD bootloader.
@@ -80,7 +80,7 @@ export default function Downloads(): JSX.Element {
                 <ul>
                   <li>Native Windows Core Audio (Master + Mic)</li>
                   <li>Windows Media Session Now Playing sync</li>
-                  <li>System tray + auto-detect COM port</li>
+                  <li>OS connect/disconnect alerts &amp; 1-click Android USB ADB bridge</li>
                 </ul>
                 <a
                   className={styles.btnPrimary}
@@ -97,7 +97,7 @@ export default function Downloads(): JSX.Element {
                 <h3>.dmg Disk Image</h3>
                 <ul>
                   <li>AppleScript audio, Now Playing &amp; two-way mic/master sync</li>
-                  <li>Remote TFT Settings &amp; Startup Subpage</li>
+                  <li>Remote TFT Settings, OS alerts &amp; 1-click Android USB ADB bridge</li>
                   <li>Menu bar tray + LaunchAgent autostart</li>
                   <li>Unsigned build: if Gatekeeper blocks first open, run <code>xattr -cr "/Applications/EnderDeck Companion.app"</code></li>
                 </ul>
@@ -116,8 +116,8 @@ export default function Downloads(): JSX.Element {
                 <h3>.AppImage / .deb Package</h3>
                 <ul>
                   <li>PulseAudio / PipeWire (pactl) &amp; MPRIS (playerctl)</li>
-                  <li>Built-in dialout / udev permission diagnostics</li>
-                  <li>XDG autostart &amp; AppIndicator tray</li>
+                  <li>Built-in dialout / udev diagnostics &amp; OS connect/disconnect alerts</li>
+                  <li>XDG autostart, AppIndicator tray &amp; Android USB ADB bridge</li>
                 </ul>
                 <a
                   className={styles.btnPrimary}

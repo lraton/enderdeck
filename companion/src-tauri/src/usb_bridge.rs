@@ -299,6 +299,7 @@ fn handle_usb_client(state: &SharedState, mut stream: TcpStream) {
     let mut last_rx = Instant::now();
     let mut last_hb = Instant::now();
     let mut verified = false;
+    let mut notified_connected = false;
     let mut synced_cfg = false;
     let mut synced_initial = false;
 
@@ -363,6 +364,14 @@ fn handle_usb_client(state: &SharedState, mut stream: TcpStream) {
                                     last_rx = Instant::now();
                                     state.lock().unwrap().status.usb_state =
                                         "connected".to_string();
+                                    if !notified_connected {
+                                        notified_connected = true;
+                                        crate::notifications::notify_if_enabled(
+                                            state,
+                                            "Android Phone Connected",
+                                            "EnderDeck Mobile connected via USB cable",
+                                        );
+                                    }
                                 }
                             }
                         }
@@ -392,6 +401,14 @@ fn handle_usb_client(state: &SharedState, mut stream: TcpStream) {
             Err(ref e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {}
             Err(_) => break,
         }
+    }
+
+    if notified_connected {
+        crate::notifications::notify_if_enabled(
+            state,
+            "Android Phone Disconnected",
+            "EnderDeck Mobile USB connection closed",
+        );
     }
 
     let mut guard = state.lock().unwrap();
