@@ -42,6 +42,7 @@ export interface ConnectionStatus {
   usb_device: string | null;
   usb_fw_version: string | null;
   adb_available: boolean;
+  usb_state: string;
 }
 
 export interface AgentRecord {

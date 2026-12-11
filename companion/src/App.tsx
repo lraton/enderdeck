@@ -28,6 +28,7 @@ import {
   apiGetDiagnostics,
   apiGetStatus,
   apiInstallAgentHooks,
+  apiInstallAndroidAdb,
   apiListInstalledApps,
   apiOpenExternalUrl,
   apiSendTestAgent,
@@ -142,6 +143,7 @@ export default function App() {
   const [appVersion, setAppVersion] = useState(__APP_VERSION__);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [adbBusy, setAdbBusy] = useState(false);
 
   const [deckPage, setDeckPage] = useState<0 | 1>(0);
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -348,6 +350,10 @@ export default function App() {
               ? `LIVE · ${status.port} (v${status.fw_version ?? "?"})`
               : status.usb_connected
               ? `LIVE · Android USB (v${status.usb_fw_version ?? "?"})`
+              : status.usb_state === "unauthorized"
+              ? "ALLOW USB DEBUG ON PHONE"
+              : status.usb_state === "tunnel_ready"
+              ? "ANDROID USB READY · OPEN APP"
               : "SEARCHING TFT35 / USB"}
           </span>
 
@@ -1138,6 +1144,91 @@ export default function App() {
                 label="Launch on System Login (Tray)"
                 hint="Starts minimized in the system tray"
               />
+            </section>
+
+            <section className="card">
+              <div className="section-head">
+                <div>
+                  <h3>Android USB Mobile Deck (Cable Mode)</h3>
+                  <p className="muted">
+                    {status.usb_state === "connected"
+                      ? `Connected over USB cable (v${status.usb_fw_version ?? "?"}) · Device ${status.usb_device ?? "Android"}`
+                      : status.usb_state === "tunnel_ready"
+                      ? `USB tunnel active for ${status.usb_device ?? "Android"} — open EnderDeck on your phone`
+                      : status.usb_state === "unauthorized"
+                      ? `Phone detected (${status.usb_device ?? "Android"}) — tap "Allow USB debugging" on your phone screen`
+                      : status.adb_available
+                      ? "ADB ready — plug Android phone via USB cable with USB Debugging enabled"
+                      : "ADB (Android Platform-Tools) is not installed on this PC yet"}
+                  </p>
+                </div>
+                <span
+                  className={`pill ${
+                    status.usb_state === "connected" || status.usb_state === "tunnel_ready"
+                      ? "pill-ok"
+                      : "pill-warn"
+                  }`}
+                >
+                  {status.usb_state === "connected"
+                    ? "CONNECTED"
+                    : status.usb_state === "tunnel_ready"
+                    ? "PHONE READY"
+                    : status.usb_state === "unauthorized"
+                    ? "ALLOW ON PHONE"
+                    : status.adb_available
+                    ? "WAITING CABLE"
+                    : "ADB MISSING"}
+                </span>
+              </div>
+
+              <div className="row-gap wrap">
+                {!status.adb_available && (
+                  <button
+                    type="button"
+                    className="btn-prim"
+                    disabled={adbBusy}
+                    onClick={async () => {
+                      setAdbBusy(true);
+                      try {
+                        const adbPath = await apiInstallAndroidAdb();
+                        const [st, dg] = await Promise.all([
+                          apiGetStatus(),
+                          apiGetDiagnostics(),
+                        ]);
+                        setStatus(st);
+                        setDiag(dg);
+                        notify(`Android ADB installed at ${adbPath}`);
+                      } catch (err) {
+                        notify(
+                          err instanceof Error
+                            ? err.message
+                            : "Failed to install Android ADB"
+                        );
+                      } finally {
+                        setAdbBusy(false);
+                      }
+                    }}
+                  >
+                    <Download size={14} />
+                    {adbBusy ? "Installing ADB..." : "Install Android ADB Tools (1-Click)"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-sec"
+                  onClick={async () => {
+                    const [st, dg] = await Promise.all([
+                      apiGetStatus(),
+                      apiGetDiagnostics(),
+                    ]);
+                    setStatus(st);
+                    setDiag(dg);
+                    notify("Refreshed Android USB status");
+                  }}
+                >
+                  <RefreshCw size={14} /> Refresh USB Status
+                </button>
+              </div>
             </section>
 
             <section className="card">

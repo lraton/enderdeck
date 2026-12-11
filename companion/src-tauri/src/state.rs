@@ -147,6 +147,7 @@ pub struct ConnectionStatus {
     pub usb_device: Option<String>,
     pub usb_fw_version: Option<String>,
     pub adb_available: bool,
+    pub usb_state: String,
 }
 
 pub struct AppInner {
@@ -213,6 +214,7 @@ pub fn new_shared_state() -> SharedState {
             usb_device: None,
             usb_fw_version: None,
             adb_available: false,
+            usb_state: "no_adb".to_string(),
         },
         agents: HashMap::new(),
         tx_queue: Vec::new(),

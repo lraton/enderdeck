@@ -73,6 +73,7 @@ export async function apiGetStatus(): Promise<ConnectionStatus> {
       usb_device: null,
       usb_fw_version: null,
       adb_available: false,
+      usb_state: "no_adb",
     };
   }
   return invoke("get_status");
@@ -185,6 +186,11 @@ export async function apiListInstalledApps(): Promise<InstalledApp[]> {
     ];
   }
   return invoke("list_installed_apps");
+}
+
+export async function apiInstallAndroidAdb(): Promise<string> {
+  if (!isTauri()) return "ADB installed (preview)";
+  return invoke("install_android_adb");
 }
 
 export async function apiGetAutostart(): Promise<boolean> {

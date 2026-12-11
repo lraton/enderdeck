@@ -63,6 +63,14 @@ fn list_installed_apps() -> Vec<installed_apps::InstalledApp> {
 }
 
 #[tauri::command]
+async fn install_android_adb(state: State<'_, SharedState>) -> Result<String, String> {
+    let shared = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || usb_bridge::install_adb_tools(&shared))
+        .await
+        .map_err(|e| format!("ADB install task failed: {e}"))?
+}
+
+#[tauri::command]
 fn set_serial_port(state: State<SharedState>, port: Option<String>, baud: u32) {
     let mut guard = state.lock().unwrap();
     guard.config.preferred_port = port;
@@ -254,7 +262,8 @@ pub fn run() {
             detect_agent_hooks,
             install_agent_hooks,
             uninstall_agent_hook,
-            list_installed_apps
+            list_installed_apps,
+            install_android_adb
         ])
         .build(tauri::generate_context!())
         .expect("error while building EnderDeck Companion")

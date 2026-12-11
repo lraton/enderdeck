@@ -4,8 +4,11 @@ use crate::state::SharedState;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::env;
+use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
 use std::thread;
@@ -13,7 +16,36 @@ use std::time::{Duration, Instant};
 
 pub const USB_BRIDGE_PORT: u16 = 17351;
 
+fn hide_window(cmd: &mut Command) {
+    #[cfg(target_os = "windows")]
+    {
+        cmd.creation_flags(0x08000000);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = cmd;
+    }
+}
+
+pub fn managed_platform_tools_base() -> PathBuf {
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("enderdeck")
+}
+
+pub fn managed_adb_path() -> PathBuf {
+    let bin_name = if cfg!(windows) { "adb.exe" } else { "adb" };
+    managed_platform_tools_base()
+        .join("platform-tools")
+        .join(bin_name)
+}
+
 pub fn find_adb_binary() -> Option<PathBuf> {
+    let managed = managed_adb_path();
+    if managed.is_file() {
+        return Some(managed);
+    }
+
     let bin_name = if cfg!(windows) { "adb.exe" } else { "adb" };
 
     if let Some(path_var) = env::var_os("PATH") {
@@ -26,7 +58,9 @@ pub fn find_adb_binary() -> Option<PathBuf> {
     }
 
     let mut extra: Vec<PathBuf> = Vec::new();
-    if let Some(android_home) = env::var_os("ANDROID_HOME").or_else(|| env::var_os("ANDROID_SDK_ROOT")) {
+    if let Some(android_home) =
+        env::var_os("ANDROID_HOME").or_else(|| env::var_os("ANDROID_SDK_ROOT"))
+    {
         extra.push(PathBuf::from(android_home).join("platform-tools").join(bin_name));
     }
 
@@ -62,21 +96,106 @@ pub fn find_adb_binary() -> Option<PathBuf> {
     extra.into_iter().find(|p| p.is_file())
 }
 
-fn parse_online_adb_devices(output: &str) -> Vec<String> {
-    output
-        .lines()
-        .skip(1)
-        .filter_map(|line| {
-            let mut parts = line.split_whitespace();
-            let serial = parts.next()?;
-            let status = parts.next()?;
-            if status == "device" {
-                Some(serial.to_string())
-            } else {
-                None
-            }
-        })
-        .collect()
+pub fn install_adb_tools(state: &SharedState) -> Result<String, String> {
+    let base = managed_platform_tools_base();
+    fs::create_dir_all(&base).map_err(|e| format!("Failed to create folder: {e}"))?;
+    let zip_path = base.join("platform-tools.zip");
+
+    #[cfg(target_os = "windows")]
+    {
+        let ps_cmd = format!(
+            "$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -Uri 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' -OutFile '{}'; Expand-Archive -Path '{}' -DestinationPath '{}' -Force; Remove-Item '{}' -Force",
+            zip_path.display(),
+            zip_path.display(),
+            base.display(),
+            zip_path.display()
+        );
+        let mut cmd = Command::new("powershell");
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd]);
+        hide_window(&mut cmd);
+        let out = cmd
+            .output()
+            .map_err(|e| format!("Failed to launch PowerShell: {e}"))?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("Platform-Tools download failed: {}", err.trim()));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let sh_cmd = format!(
+            "curl -fsSL 'https://dl.google.com/android/repository/platform-tools-latest-darwin.zip' -o '{}' && unzip -oq '{}' -d '{}' && rm -f '{}'",
+            zip_path.display(),
+            zip_path.display(),
+            base.display(),
+            zip_path.display()
+        );
+        let out = Command::new("sh")
+            .args(["-c", &sh_cmd])
+            .output()
+            .map_err(|e| format!("Failed to run curl/unzip: {e}"))?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("Platform-Tools download failed: {}", err.trim()));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let sh_cmd = format!(
+            "curl -fsSL 'https://dl.google.com/android/repository/platform-tools-latest-linux.zip' -o '{}' && unzip -oq '{}' -d '{}' && rm -f '{}'",
+            zip_path.display(),
+            zip_path.display(),
+            base.display(),
+            zip_path.display()
+        );
+        let out = Command::new("sh")
+            .args(["-c", &sh_cmd])
+            .output()
+            .map_err(|e| format!("Failed to run curl/unzip: {e}"))?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("Platform-Tools download failed: {}", err.trim()));
+        }
+    }
+
+    let adb = managed_adb_path();
+    if !adb.is_file() {
+        return Err("ADB binary missing after extracting platform-tools".into());
+    }
+
+    {
+        let mut guard = state.lock().unwrap();
+        guard.status.adb_available = true;
+        if !guard.status.usb_connected {
+            guard.status.usb_state = "waiting".to_string();
+        }
+    }
+
+    Ok(adb.to_string_lossy().to_string())
+}
+
+fn parse_adb_devices(output: &str) -> (Vec<String>, Vec<String>) {
+    let mut online = Vec::new();
+    let mut unauthorized = Vec::new();
+
+    for line in output.lines().skip(1) {
+        let mut parts = line.split_whitespace();
+        let Some(serial) = parts.next() else {
+            continue;
+        };
+        let Some(status) = parts.next() else {
+            continue;
+        };
+        match status {
+            "device" => online.push(serial.to_string()),
+            "unauthorized" => unauthorized.push(serial.to_string()),
+            _ => {}
+        }
+    }
+
+    (online, unauthorized)
 }
 
 fn start_adb_reverse_watcher(state: SharedState) {
@@ -90,9 +209,12 @@ fn start_adb_reverse_watcher(state: SharedState) {
                 let mut guard = state.lock().unwrap();
                 guard.status.adb_available = false;
                 guard.status.usb_device = None;
+                if !guard.status.usb_connected {
+                    guard.status.usb_state = "no_adb".to_string();
+                }
                 reversed_serials.clear();
                 drop(guard);
-                thread::sleep(Duration::from_secs(5));
+                thread::sleep(Duration::from_secs(3));
                 continue;
             };
 
@@ -100,31 +222,55 @@ fn start_adb_reverse_watcher(state: SharedState) {
                 state.lock().unwrap().status.adb_available = true;
             }
 
-            let online = Command::new(&adb)
-                .arg("devices")
+            let mut dev_cmd = Command::new(&adb);
+            dev_cmd.arg("devices");
+            hide_window(&mut dev_cmd);
+            let (online, unauthorized) = dev_cmd
                 .output()
                 .ok()
                 .filter(|o| o.status.success())
-                .map(|o| parse_online_adb_devices(&String::from_utf8_lossy(&o.stdout)))
+                .map(|o| parse_adb_devices(&String::from_utf8_lossy(&o.stdout)))
                 .unwrap_or_default();
 
             reversed_serials.retain(|s| online.contains(s));
-            {
-                let mut guard = state.lock().unwrap();
-                guard.status.usb_device = online.first().cloned();
-            }
+            let is_usb_connected = state.lock().unwrap().status.usb_connected;
 
-            for serial in online {
-                if !reversed_serials.contains(&serial) {
-                    let ok = Command::new(&adb)
-                        .args(["-s", &serial, "reverse", &port_spec, &port_spec])
-                        .output()
-                        .map(|o| o.status.success())
-                        .unwrap_or(false);
-                    if ok {
-                        reversed_serials.insert(serial);
+            if !online.is_empty() {
+                for serial in &online {
+                    if !reversed_serials.contains(serial) || !is_usb_connected {
+                        let mut rev_cmd = Command::new(&adb);
+                        rev_cmd.args(["-s", serial, "reverse", &port_spec, &port_spec]);
+                        hide_window(&mut rev_cmd);
+                        let ok = rev_cmd
+                            .output()
+                            .map(|o| o.status.success())
+                            .unwrap_or(false);
+                        if ok {
+                            reversed_serials.insert(serial.clone());
+                        }
                     }
                 }
+                let mut guard = state.lock().unwrap();
+                guard.status.usb_device = online.first().cloned();
+                guard.status.usb_state = if guard.status.usb_connected {
+                    "connected".to_string()
+                } else {
+                    "tunnel_ready".to_string()
+                };
+            } else if !unauthorized.is_empty() {
+                let mut guard = state.lock().unwrap();
+                guard.status.usb_device = unauthorized.first().cloned();
+                if !guard.status.usb_connected {
+                    guard.status.usb_state = "unauthorized".to_string();
+                }
+            } else {
+                let mut guard = state.lock().unwrap();
+                guard.status.usb_device = None;
+                guard.status.usb_state = if guard.status.usb_connected {
+                    "connected".to_string()
+                } else {
+                    "waiting".to_string()
+                };
             }
 
             thread::sleep(Duration::from_secs(3));
@@ -215,6 +361,8 @@ fn handle_usb_client(state: &SharedState, mut stream: TcpStream) {
                                 ) {
                                     verified = true;
                                     last_rx = Instant::now();
+                                    state.lock().unwrap().status.usb_state =
+                                        "connected".to_string();
                                 }
                             }
                         }
@@ -249,6 +397,11 @@ fn handle_usb_client(state: &SharedState, mut stream: TcpStream) {
     let mut guard = state.lock().unwrap();
     guard.status.usb_connected = false;
     guard.status.usb_fw_version = None;
+    guard.status.usb_state = if guard.status.adb_available {
+        "waiting".to_string()
+    } else {
+        "no_adb".to_string()
+    };
     guard.usb_tx_queue.clear();
 }
 

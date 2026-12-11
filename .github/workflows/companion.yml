@@ -100,7 +100,8 @@ jobs:
         run: |
           APP_PATH=$(find companion/src-tauri/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name "*.app" | head -n 1)
           test -n "$APP_PATH"
-          BIN_PATH="$APP_PATH/Contents/MacOS/$(defaults read "$APP_PATH/Contents/Info" CFBundleExecutable)"
+          EXEC_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP_PATH/Contents/Info.plist")
+          BIN_PATH="$APP_PATH/Contents/MacOS/$EXEC_NAME"
           ARCHS=$(lipo -archs "$BIN_PATH")
           echo "Built macOS binary architectures: $ARCHS"
           echo "$ARCHS" | grep -q "x86_64"
