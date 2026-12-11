@@ -7,6 +7,7 @@ mod permissions;
 mod serial_bridge;
 mod state;
 mod telemetry;
+mod usb_bridge;
 
 use permissions::{collect_diagnostics, OsDiagnostics};
 use serde_json::json;
@@ -106,7 +107,7 @@ fn update_deck_button(state: State<SharedState>, btn: DeckButton) {
         "on": 0
     })
     .to_string();
-    guard.tx_queue.push(pkt);
+    guard.push_tx(pkt);
     save_config(&guard.config);
 }
 
@@ -125,7 +126,7 @@ fn sync_all_buttons(state: State<SharedState>) {
             "on": 0
         })
         .to_string();
-        guard.tx_queue.push(pkt);
+        guard.push_tx(pkt);
     }
 }
 
@@ -150,7 +151,7 @@ fn apply_tft_settings(state: State<SharedState>, tft: TftSettings, save_flash: b
         "save": save_flash
     })
     .to_string();
-    guard.tx_queue.push(pkt);
+    guard.push_tx(pkt);
     save_config(&guard.config);
 }
 
@@ -183,13 +184,14 @@ fn send_test_agent(state: State<SharedState>, kind: String, name: String) {
     .to_string();
     let mut guard = state.lock().unwrap();
     guard.agents.insert(rec.id.clone(), rec);
-    guard.tx_queue.push(pkt);
+    guard.push_tx(pkt);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let shared = new_shared_state();
     serial_bridge::start_serial_worker(shared.clone());
+    usb_bridge::start_usb_bridge(shared.clone());
     telemetry::start_telemetry_worker(shared.clone());
     agents_http::start_agents_http_server(shared.clone());
 
@@ -254,6 +256,21 @@ pub fn run() {
             uninstall_agent_hook,
             list_installed_apps
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running EnderDeck Companion");
+        .build(tauri::generate_context!())
+        .expect("error while building EnderDeck Companion")
+        .run(|_app_handle, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } = _event
+            {
+                if !has_visible_windows {
+                    if let Some(w) = _app_handle.get_webview_window("main") {
+                        let _ = w.show();
+                        let _ = w.set_focus();
+                    }
+                }
+            }
+        });
 }

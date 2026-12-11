@@ -80,7 +80,7 @@ pub fn start_telemetry_worker(state: SharedState) {
                     .last_tft_audio_rx
                     .map(|t| t.elapsed() < Duration::from_millis(1500))
                     .unwrap_or(false);
-                (guard.status.connected, skip)
+                (guard.any_connected(), skip)
             };
 
             let (vol_pkt_opt, mic_pkt_opt) = if connected && !skip_audio {
@@ -112,7 +112,7 @@ pub fn start_telemetry_worker(state: SharedState) {
             };
 
             let mut guard = state.lock().unwrap();
-            if guard.status.connected && guard.tx_queue.len() < 48 {
+            if guard.any_connected() {
                 let sys_pkt = json!({
                     "t": "sys",
                     "cpu": cpu,
@@ -131,25 +131,25 @@ pub fn start_telemetry_worker(state: SharedState) {
                     "dt": dt
                 })
                 .to_string();
-                guard.tx_queue.push(sys_pkt);
-                guard.tx_queue.push(time_pkt);
+                guard.push_tx(sys_pkt);
+                guard.push_tx(time_pkt);
                 if track_pkt != last_track_pkt || (track_tick % 3 == 0) {
                     last_track_pkt = track_pkt.clone();
-                    guard.tx_queue.push(track_pkt);
+                    guard.push_tx(track_pkt);
                 }
                 if let Some(vp) = vol_pkt_opt {
                     if vp != last_vol_pkt {
                         last_vol_pkt = vp.clone();
-                        guard.tx_queue.push(vp);
+                        guard.push_tx(vp);
                     }
                 }
                 if let Some(mp) = mic_pkt_opt {
                     if mp != last_mic_pkt {
                         last_mic_pkt = mp.clone();
-                        guard.tx_queue.push(mp);
+                        guard.push_tx(mp);
                     }
                 }
-            } else if !guard.status.connected {
+            } else {
                 last_track_pkt.clear();
                 last_vol_pkt.clear();
                 last_mic_pkt.clear();

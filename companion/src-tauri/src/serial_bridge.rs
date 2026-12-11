@@ -24,15 +24,52 @@ fn write_packet(port: &mut Box<dyn serialport::SerialPort>, data: &[u8]) -> bool
     false
 }
 
+fn filter_and_prioritize_ports(ports: Vec<String>) -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut filtered: Vec<String> = ports
+            .into_iter()
+            .filter(|p| {
+                let lower = p.to_lowercase();
+                if lower.starts_with("/dev/tty.") {
+                    return false;
+                }
+                !["bluetooth", "debug-console", "wlan-debug", "beats", "airpods"]
+                    .iter()
+                    .any(|noise| lower.contains(noise))
+            })
+            .collect();
+        filtered.sort_by_key(|p| {
+            let lower = p.to_lowercase();
+            let is_usb_ttl = [
+                "usbserial",
+                "usbmodem",
+                "slab_usbtouart",
+                "wchusbserial",
+                "ch34",
+            ]
+            .iter()
+            .any(|k| lower.contains(k));
+            (!is_usb_ttl, lower)
+        });
+        filtered
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        ports
+    }
+}
+
 pub fn start_serial_worker(state: SharedState) {
     thread::spawn(move || loop {
         let (preferred, baud) = {
             let mut guard = state.lock().unwrap();
             guard.reconnect_requested = false;
             guard.tx_queue.clear();
-            let ports: Vec<String> = serialport::available_ports()
+            let raw_ports: Vec<String> = serialport::available_ports()
                 .map(|list| list.into_iter().map(|p| p.port_name).collect())
                 .unwrap_or_default();
+            let ports = filter_and_prioritize_ports(raw_ports);
             guard.status.available_ports = ports.clone();
             guard.status.connected = false;
             guard.status.port = None;
@@ -140,7 +177,7 @@ fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
                             if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
                                 if handle_rx_packet(
                                     state,
-                                    port_name,
+                                    DeviceTransport::Serial(port_name),
                                     &v,
                                     &mut synced_cfg,
                                     &mut pending_master,
@@ -169,66 +206,7 @@ fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
 
                 if verified_enderdeck && !synced_initial {
                     synced_initial = true;
-                    let mut pkts: Vec<String> = Vec::new();
-                    {
-                        let guard = state.lock().unwrap();
-                        for b in &guard.config.buttons {
-                            pkts.push(
-                                json!({
-                                    "t": "btn_set",
-                                    "p": b.page,
-                                    "i": b.index,
-                                    "id": b.id,
-                                    "lbl": b.label,
-                                    "col": b.color,
-                                    "on": 0
-                                })
-                                .to_string(),
-                            );
-                        }
-                        for ag in guard.agents.values() {
-                            pkts.push(
-                                json!({
-                                    "t": "agent",
-                                    "id": ag.id,
-                                    "name": ag.name,
-                                    "kind": ag.kind,
-                                    "model": ag.model,
-                                    "st": ag.state,
-                                    "msg": ag.msg
-                                })
-                                .to_string(),
-                            );
-                        }
-                    }
-
-                    let master = get_system_volume();
-                    let mic = get_mic_volume();
-                    if let Some((mv, mm)) = master {
-                        let mic_m = mic.map(|x| x.1).unwrap_or(false);
-                        pkts.push(
-                            json!({
-                                "t": "vol",
-                                "v": mv,
-                                "m": if mm { 1 } else { 0 },
-                                "mic": if mic_m { 1 } else { 0 },
-                                "play": 0
-                            })
-                            .to_string(),
-                        );
-                    }
-                    if let Some((mic_v, mic_m)) = mic {
-                        pkts.push(
-                            json!({
-                                "t": "mix",
-                                "ch": 1,
-                                "v": mic_v,
-                                "m": if mic_m { 1 } else { 0 }
-                            })
-                            .to_string(),
-                        );
-                    }
-
+                    let pkts = build_initial_sync_packets(state);
                     let mut guard = state.lock().unwrap();
                     guard.tx_queue.extend(pkts);
                 }
@@ -241,9 +219,77 @@ fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
     verified_enderdeck
 }
 
-fn handle_rx_packet(
+pub(crate) enum DeviceTransport<'a> {
+    Serial(&'a str),
+    AndroidUsb,
+}
+
+pub(crate) fn build_initial_sync_packets(state: &SharedState) -> Vec<String> {
+    let mut pkts: Vec<String> = Vec::new();
+    {
+        let guard = state.lock().unwrap();
+        for b in &guard.config.buttons {
+            pkts.push(
+                json!({
+                    "t": "btn_set",
+                    "p": b.page,
+                    "i": b.index,
+                    "id": b.id,
+                    "lbl": b.label,
+                    "col": b.color,
+                    "on": 0
+                })
+                .to_string(),
+            );
+        }
+        for ag in guard.agents.values() {
+            pkts.push(
+                json!({
+                    "t": "agent",
+                    "id": ag.id,
+                    "name": ag.name,
+                    "kind": ag.kind,
+                    "model": ag.model,
+                    "st": ag.state,
+                    "msg": ag.msg
+                })
+                .to_string(),
+            );
+        }
+    }
+
+    let master = get_system_volume();
+    let mic = get_mic_volume();
+    if let Some((mv, mm)) = master {
+        let mic_m = mic.map(|x| x.1).unwrap_or(false);
+        pkts.push(
+            json!({
+                "t": "vol",
+                "v": mv,
+                "m": if mm { 1 } else { 0 },
+                "mic": if mic_m { 1 } else { 0 },
+                "play": 0
+            })
+            .to_string(),
+        );
+    }
+    if let Some((mic_v, mic_m)) = mic {
+        pkts.push(
+            json!({
+                "t": "mix",
+                "ch": 1,
+                "v": mic_v,
+                "m": if mic_m { 1 } else { 0 }
+            })
+            .to_string(),
+        );
+    }
+    pkts
+}
+
+pub(crate) fn handle_rx_packet(
     state: &SharedState,
-    port_name: &str,
+    transport: DeviceTransport<'_>,
     v: &Value,
     synced_cfg: &mut bool,
     pending_master: &mut Option<(u8, bool)>,
@@ -260,12 +306,26 @@ fn handle_rx_packet(
 
     {
         let mut guard = state.lock().unwrap();
-        guard.status.connected = true;
-        guard.status.port = Some(port_name.to_string());
-        if t == "hello" {
-            guard.status.fw_version = v.get("fw").and_then(|x| x.as_str()).map(|s| s.to_string());
-            if !*synced_cfg {
-                guard.tx_queue.push("{\"t\":\"cfg_get\"}".to_string());
+        let fw = v.get("fw").and_then(|x| x.as_str()).map(|s| s.to_string());
+        match transport {
+            DeviceTransport::Serial(port_name) => {
+                guard.status.connected = true;
+                guard.status.port = Some(port_name.to_string());
+                if t == "hello" {
+                    guard.status.fw_version = fw;
+                    if !*synced_cfg {
+                        guard.tx_queue.push("{\"t\":\"cfg_get\"}".to_string());
+                    }
+                }
+            }
+            DeviceTransport::AndroidUsb => {
+                guard.status.usb_connected = true;
+                if t == "hello" {
+                    guard.status.usb_fw_version = fw;
+                    if !*synced_cfg {
+                        guard.usb_tx_queue.push("{\"t\":\"cfg_get\"}".to_string());
+                    }
+                }
             }
         }
     }

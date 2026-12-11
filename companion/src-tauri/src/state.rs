@@ -143,6 +143,10 @@ pub struct ConnectionStatus {
     pub port: Option<String>,
     pub fw_version: Option<String>,
     pub available_ports: Vec<String>,
+    pub usb_connected: bool,
+    pub usb_device: Option<String>,
+    pub usb_fw_version: Option<String>,
+    pub adb_available: bool,
 }
 
 pub struct AppInner {
@@ -150,8 +154,24 @@ pub struct AppInner {
     pub status: ConnectionStatus,
     pub agents: HashMap<String, AgentRecord>,
     pub tx_queue: Vec<String>,
+    pub usb_tx_queue: Vec<String>,
     pub reconnect_requested: bool,
     pub last_tft_audio_rx: Option<Instant>,
+}
+
+impl AppInner {
+    pub fn push_tx(&mut self, pkt: String) {
+        if self.tx_queue.len() < 64 {
+            self.tx_queue.push(pkt.clone());
+        }
+        if self.status.usb_connected && self.usb_tx_queue.len() < 64 {
+            self.usb_tx_queue.push(pkt);
+        }
+    }
+
+    pub fn any_connected(&self) -> bool {
+        self.status.connected || self.status.usb_connected
+    }
 }
 
 pub type SharedState = Arc<Mutex<AppInner>>;
@@ -189,9 +209,14 @@ pub fn new_shared_state() -> SharedState {
             port: None,
             fw_version: None,
             available_ports: Vec::new(),
+            usb_connected: false,
+            usb_device: None,
+            usb_fw_version: None,
+            adb_available: false,
         },
         agents: HashMap::new(),
         tx_queue: Vec::new(),
+        usb_tx_queue: Vec::new(),
         reconnect_requested: false,
         last_tft_audio_rx: None,
     }))

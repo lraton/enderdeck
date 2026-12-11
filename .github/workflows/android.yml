@@ -1,0 +1,71 @@
+name: Build EnderDeck Android APK
+
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: [ main, master ]
+    tags:
+      - 'v*'
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    name: Build Android APK (Landscape USB Deck)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Sync version from git tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python3 scripts/sync_version.py "${{ github.ref_name }}"
+
+      - name: Build Android APK
+        run: |
+          gradle -p mobile assembleDebug
+          mkdir -p mobile/dist
+          cp mobile/app/build/outputs/apk/debug/app-debug.apk mobile/dist/EnderDeck-Mobile.apk
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EnderDeck-Mobile-APK
+          path: mobile/dist/EnderDeck-Mobile.apk
+          if-no-files-found: error
+
+      - name: Publish rolling latest APK to GitHub Releases
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: EnderDeck Latest Build
+          prerelease: true
+          make_latest: false
+          files: mobile/dist/EnderDeck-Mobile.apk
+          generate_release_notes: false
+
+      - name: Publish tagged APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: mobile/dist/EnderDeck-Mobile.apk
+          generate_release_notes: true

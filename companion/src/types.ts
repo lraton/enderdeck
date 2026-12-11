@@ -38,6 +38,10 @@ export interface ConnectionStatus {
   port: string | null;
   fw_version: string | null;
   available_ports: string[];
+  usb_connected: boolean;
+  usb_device: string | null;
+  usb_fw_version: string | null;
+  adb_available: boolean;
 }
 
 export interface AgentRecord {

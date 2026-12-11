@@ -1,4 +1,9 @@
 use std::process::Command;
+#[cfg(target_os = "macos")]
+use std::sync::atomic::{AtomicU8, Ordering};
+
+#[cfg(target_os = "macos")]
+static LAST_MAC_MIC_VOL: AtomicU8 = AtomicU8::new(80);
 
 pub fn execute_deck_action(action_type: &str, action_value: &str, ev: &str) {
     if ev == "long" && action_type == "none" {
@@ -61,7 +66,11 @@ fn launch_app(app: &str) {
             "code" => "Visual Studio Code",
             other => other,
         };
-        let _ = Command::new("open").args(["-a", target]).spawn();
+        if std::path::Path::new(target).exists() {
+            let _ = Command::new("open").arg(target).spawn();
+        } else {
+            let _ = Command::new("open").args(["-a", target]).spawn();
+        }
     }
     #[cfg(target_os = "linux")]
     {
@@ -198,11 +207,64 @@ pub fn trigger_media(cmd: &str) {
     }
     #[cfg(target_os = "macos")]
     {
+        if cmd == "mic_mute" {
+            let cur = get_mic_volume().map(|(v, _)| v).unwrap_or(0);
+            if cur > 0 {
+                LAST_MAC_MIC_VOL.store(cur, Ordering::Relaxed);
+                set_mic_volume(Some(cur), true);
+            } else {
+                let restore = LAST_MAC_MIC_VOL.load(Ordering::Relaxed).clamp(1, 100);
+                set_mic_volume(Some(restore), false);
+            }
+            return;
+        }
         let script = match cmd {
-            "play" => Some("tell application \"Music\" to playpause"),
-            "next" => Some("tell application \"Music\" to next track"),
-            "prev" => Some("tell application \"Music\" to previous track"),
-            "mute" => Some("set volume with output muted"),
+            "play" => Some(
+                r#"tell application "System Events"
+    set hasSpotify to (exists process "Spotify")
+    set hasMusic to (exists process "Music")
+end tell
+if hasSpotify then
+    tell application "Spotify"
+        if (player state as string) is "playing" or not hasMusic then
+            playpause
+            return
+        end if
+    end tell
+end if
+tell application "Music" to playpause"#,
+            ),
+            "next" => Some(
+                r#"tell application "System Events"
+    set hasSpotify to (exists process "Spotify")
+    set hasMusic to (exists process "Music")
+end tell
+if hasSpotify then
+    tell application "Spotify"
+        if (player state as string) is "playing" or not hasMusic then
+            next track
+            return
+        end if
+    end tell
+end if
+tell application "Music" to next track"#,
+            ),
+            "prev" => Some(
+                r#"tell application "System Events"
+    set hasSpotify to (exists process "Spotify")
+    set hasMusic to (exists process "Music")
+end tell
+if hasSpotify then
+    tell application "Spotify"
+        if (player state as string) is "playing" or not hasMusic then
+            previous track
+            return
+        end if
+    end tell
+end if
+tell application "Music" to previous track"#,
+            ),
+            "mute" => Some("set volume output muted (not (output muted of (get volume settings)))"),
             _ => None,
         };
         if let Some(s) = script {
@@ -384,11 +446,18 @@ pub fn set_mic_volume(vol: Option<u8>, muted: bool) {
     }
     #[cfg(target_os = "macos")]
     {
-        let _ = vol;
-        let s = format!(
-            "set volume input volume {}",
-            if muted { 0 } else { vol.unwrap_or(80).min(100) }
-        );
+        if let Some(v) = vol {
+            if v > 0 {
+                LAST_MAC_MIC_VOL.store(v.min(100), Ordering::Relaxed);
+            }
+        }
+        let target_vol = if muted {
+            0
+        } else {
+            vol.unwrap_or_else(|| LAST_MAC_MIC_VOL.load(Ordering::Relaxed).max(10))
+                .min(100)
+        };
+        let s = format!("set volume input volume {}", target_vol);
         let _ = Command::new("osascript").args(["-e", &s]).spawn();
     }
     #[cfg(target_os = "linux")]

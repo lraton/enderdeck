@@ -139,7 +139,7 @@ export default function App() {
   const [appSearch, setAppSearch] = useState("");
   const [diag, setDiag] = useState<OsDiagnostics | null>(null);
   const [autostart, setAutostart] = useState(false);
-  const [appVersion, setAppVersion] = useState("0.6.0");
+  const [appVersion, setAppVersion] = useState(__APP_VERSION__);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
 
@@ -336,11 +336,19 @@ export default function App() {
         </div>
 
         <div className="conn-bar">
-          <span className={`pill ${status.connected ? "pill-ok" : "pill-warn"}`}>
+          <span
+            className={`pill ${
+              status.connected || status.usb_connected ? "pill-ok" : "pill-warn"
+            }`}
+          >
             <span className="pill-dot" />
-            {status.connected
+            {status.connected && status.usb_connected
+              ? `LIVE · ${status.port} + Android USB`
+              : status.connected
               ? `LIVE · ${status.port} (v${status.fw_version ?? "?"})`
-              : "SEARCHING TFT35"}
+              : status.usb_connected
+              ? `LIVE · Android USB (v${status.usb_fw_version ?? "?"})`
+              : "SEARCHING TFT35 / USB"}
           </span>
 
           <select

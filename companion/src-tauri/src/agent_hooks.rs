@@ -242,8 +242,22 @@ fn hook_command_for(script: &Path, kind: &str, event: &str) -> String {
 }
 
 fn find_in_path(names: &[&str]) -> Option<PathBuf> {
-    let path_var = env::var_os("PATH")?;
-    for dir in env::split_paths(&path_var) {
+    let mut dirs_to_search: Vec<PathBuf> = env::var_os("PATH")
+        .map(|p| env::split_paths(&p).collect())
+        .unwrap_or_default();
+
+    #[cfg(not(windows))]
+    {
+        dirs_to_search.push(PathBuf::from("/opt/homebrew/bin"));
+        dirs_to_search.push(PathBuf::from("/usr/local/bin"));
+        if let Some(home) = dirs::home_dir() {
+            dirs_to_search.push(home.join(".local").join("bin"));
+            dirs_to_search.push(home.join(".cargo").join("bin"));
+            dirs_to_search.push(home.join(".npm-global").join("bin"));
+        }
+    }
+
+    for dir in dirs_to_search {
         for name in names {
             let direct = dir.join(name);
             if direct.is_file() {

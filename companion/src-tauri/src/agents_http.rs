@@ -56,7 +56,7 @@ pub fn start_agents_http_server(state: SharedState) {
                     .to_string();
                     let mut guard = state.lock().unwrap();
                     guard.agents.insert(rec.id.clone(), rec);
-                    guard.tx_queue.push(pkt);
+                    guard.push_tx(pkt);
                     let _ = req.respond(json_resp(200, "{\"ok\":true}"));
                 } else {
                     let _ = req.respond(json_resp(400, "{\"error\":\"invalid json\"}"));
@@ -81,7 +81,7 @@ pub fn start_agents_http_server(state: SharedState) {
                         "body": p.body.unwrap_or_default()
                     })
                     .to_string();
-                    state.lock().unwrap().tx_queue.push(pkt);
+                    state.lock().unwrap().push_tx(pkt);
                     let _ = req.respond(json_resp(200, "{\"ok\":true}"));
                 } else {
                     let _ = req.respond(json_resp(400, "{\"error\":\"invalid json\"}"));

@@ -3,8 +3,8 @@ import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import styles from './downloads.module.css';
 
-const LATEST_URL = 'https://github.com/lraton/tft35deck/releases/tag/latest';
-const RELEASES_URL = 'https://github.com/lraton/tft35deck/releases';
+const LATEST_URL = 'https://github.com/lraton/enderdeck/releases/tag/latest';
+const RELEASES_URL = 'https://github.com/lraton/enderdeck/releases';
 
 export default function Downloads(): JSX.Element {
   return (
@@ -46,7 +46,7 @@ export default function Downloads(): JSX.Element {
             <h2 className={styles.sectionTitle}>STM32F207VCT6 Firmware</h2>
             <div className={styles.fwCard}>
               <div className={styles.fwInfo}>
-                <div className={styles.badge}>v0.6.0 · BTT TFT35 E3 V3.0</div>
+                <div className={styles.badge}>v0.7.0 · BTT TFT35 E3 V3.0</div>
                 <h3>BIGTREE_TFT35_V3.0_E3.EnderDeck.bin</h3>
                 <p>
                   Linked at <code>0x08008000</code> for the stock 32 KB BigTreeTech SD bootloader.
@@ -93,12 +93,13 @@ export default function Downloads(): JSX.Element {
               </div>
 
               <div className={styles.card}>
-                <div className={styles.osTag}>macOS (Universal / Apple Silicon)</div>
+                <div className={styles.osTag}>macOS (Universal · Apple Silicon &amp; Intel)</div>
                 <h3>.dmg Disk Image</h3>
                 <ul>
-                  <li>AppleScript system audio &amp; media control</li>
+                  <li>AppleScript audio, Now Playing &amp; two-way mic/master sync</li>
                   <li>Remote TFT Settings &amp; Startup Subpage</li>
                   <li>Menu bar tray + LaunchAgent autostart</li>
+                  <li>Unsigned build: if Gatekeeper blocks first open, run <code>xattr -cr "/Applications/EnderDeck Companion.app"</code></li>
                 </ul>
                 <a
                   className={styles.btnPrimary}
@@ -125,6 +126,24 @@ export default function Downloads(): JSX.Element {
                   rel="noopener noreferrer"
                 >
                   Download for Linux
+                </a>
+              </div>
+
+              <div className={styles.card}>
+                <div className={styles.osTag}>Android 8.0+ (Landscape USB Deck)</div>
+                <h3>EnderDeck-Mobile.apk</h3>
+                <ul>
+                  <li>USB cable mode via ADB reverse tunnel (no Wi-Fi required)</li>
+                  <li>2×8 Deck, Telemetry, 4-Channel Mixer, Media &amp; AI Agents</li>
+                  <li>AMOLED black, Keep Awake, &amp; Volume-Key PC Knob mode</li>
+                </ul>
+                <a
+                  className={styles.btnPrimary}
+                  href={LATEST_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Download Android APK
                 </a>
               </div>
             </div>

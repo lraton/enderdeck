@@ -69,6 +69,10 @@ export async function apiGetStatus(): Promise<ConnectionStatus> {
       port: null,
       fw_version: null,
       available_ports: ["COM3", "COM5"],
+      usb_connected: false,
+      usb_device: null,
+      usb_fw_version: null,
+      adb_available: false,
     };
   }
   return invoke("get_status");
@@ -198,9 +202,10 @@ export async function apiSetAutostart(on: boolean): Promise<void> {
   else await disable();
 }
 
-const FALLBACK_APP_VERSION = "0.6.0";
+const FALLBACK_APP_VERSION = __APP_VERSION__;
 const GITHUB_REPO = "lraton/enderdeck";
 const RELEASES_PAGE_URL = `https://github.com/${GITHUB_REPO}/releases`;
+const SEMVER_TAG_RE = /^v?(\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?)$/i;
 
 interface GitHubAsset {
   name?: string;
@@ -239,21 +244,46 @@ export async function apiOpenExternalUrl(url: string): Promise<void> {
 }
 
 function compareSemver(a: string, b: string): number {
-  const clean = (v: string) =>
-    v
-      .trim()
-      .replace(/^[vV]/, "")
-      .split("-")[0]
-      .split(".")
-      .map((n) => parseInt(n, 10) || 0);
-  const pa = clean(a);
-  const pb = clean(b);
-  const len = Math.max(pa.length, pb.length, 3);
+  const parse = (v: string) => {
+    const trimmed = v.trim().replace(/^[vV]/, "");
+    const dashIdx = trimmed.indexOf("-");
+    const coreStr = dashIdx === -1 ? trimmed : trimmed.slice(0, dashIdx);
+    const preStr = dashIdx === -1 ? "" : trimmed.slice(dashIdx + 1);
+    const core = coreStr.split(".").map((n) => parseInt(n, 10) || 0);
+    const pre = preStr ? preStr.split(".").filter(Boolean) : [];
+    return { core, pre };
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.core.length, pb.core.length, 3);
   for (let i = 0; i < len; i++) {
-    const da = pa[i] ?? 0;
-    const db = pb[i] ?? 0;
+    const da = pa.core[i] ?? 0;
+    const db = pb.core[i] ?? 0;
     if (da > db) return 1;
     if (da < db) return -1;
+  }
+  if (pa.pre.length === 0 && pb.pre.length === 0) return 0;
+  if (pa.pre.length === 0) return 1;
+  if (pb.pre.length === 0) return -1;
+  const preLen = Math.max(pa.pre.length, pb.pre.length);
+  for (let i = 0; i < preLen; i++) {
+    const ia = pa.pre[i];
+    const ib = pb.pre[i];
+    if (ia === undefined) return -1;
+    if (ib === undefined) return 1;
+    const na = /^\d+$/.test(ia) ? parseInt(ia, 10) : null;
+    const nb = /^\d+$/.test(ib) ? parseInt(ib, 10) : null;
+    if (na !== null && nb !== null) {
+      if (na > nb) return 1;
+      if (na < nb) return -1;
+    } else if (na !== null) {
+      return -1;
+    } else if (nb !== null) {
+      return 1;
+    } else {
+      const cmp = ia.localeCompare(ib);
+      if (cmp !== 0) return cmp > 0 ? 1 : -1;
+    }
   }
   return 0;
 }
@@ -268,7 +298,11 @@ function pickAssetUrl(assets: GitHubAsset[] | undefined, osName?: string): strin
     return findExt(".exe") ?? findExt(".msi");
   }
   if (os.includes("mac") || os.includes("darwin")) {
-    return findExt(".dmg");
+    const universalDmg = assets.find((a) => {
+      const n = a.name?.toLowerCase() ?? "";
+      return n.endsWith(".dmg") && n.includes("universal");
+    })?.browser_download_url;
+    return universalDmg ?? findExt(".dmg");
   }
   if (os.includes("linux")) {
     return findExt(".appimage") ?? findExt(".deb");
@@ -302,50 +336,54 @@ export async function apiCheckForUpdates(
   const headers = { Accept: "application/vnd.github+json" };
 
   try {
-    let release: GitHubRelease | null = null;
-    const latestRes = await fetch(
-      `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
-      { headers }
+    const listRes = await fetch(
+      `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=20`,
+      { headers, cache: "no-store" }
     );
+    if (!listRes.ok) {
+      throw new Error(`GitHub API returned HTTP ${listRes.status}`);
+    }
+    const releases = (await listRes.json()) as GitHubRelease[];
+    const semverReleases = releases.filter(
+      (r) => !r.draft && typeof r.tag_name === "string" && SEMVER_TAG_RE.test(r.tag_name.trim())
+    );
+    const stableReleases = semverReleases.filter(
+      (r) => !(r.tag_name ?? "").includes("-")
+    );
+    const pickHighest = (list: GitHubRelease[]) =>
+      list.reduce<GitHubRelease | null>((best, cur) => {
+        if (!best) return cur;
+        return compareSemver(cur.tag_name ?? "", best.tag_name ?? "") > 0 ? cur : best;
+      }, null);
 
-    if (latestRes.status === 404) {
-      const listRes = await fetch(
-        `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=5`,
-        { headers }
-      );
-      if (!listRes.ok) {
-        throw new Error(`GitHub API returned HTTP ${listRes.status}`);
-      }
-      const releases = (await listRes.json()) as GitHubRelease[];
-      release =
-        releases.find(
-          (r) => !r.draft && typeof r.tag_name === "string" && /^v?\d+\.\d+/i.test(r.tag_name)
-        ) ?? null;
+    const bestStable = pickHighest(stableReleases);
+    const bestAny = pickHighest(semverReleases);
+    const release =
+      bestStable && bestAny && compareSemver(bestAny.tag_name ?? "", bestStable.tag_name ?? "") > 0
+        ? bestAny
+        : bestStable ?? bestAny;
 
-      if (!release) {
-        return {
-          status: "up-to-date",
-          currentVersion,
-          latestVersion: currentVersion,
-          releaseUrl: RELEASES_PAGE_URL,
-          downloadUrl: null,
-          releaseNotes: null,
-          publishedAt: null,
-          checkedAt,
-          firmwareStatus: firmwareCurrentVersion ? "up-to-date" : "disconnected",
-          firmwareCurrentVersion,
-          firmwareDownloadUrl: null,
-          firmwareFileName: null,
-        };
-      }
-    } else if (!latestRes.ok) {
-      throw new Error(`GitHub API returned HTTP ${latestRes.status}`);
-    } else {
-      release = (await latestRes.json()) as GitHubRelease;
+    if (!release) {
+      const rolling = releases.find((r) => !r.draft && r.tag_name === "latest") ?? null;
+      const fwAsset = pickFirmwareAsset(rolling?.assets);
+      return {
+        status: "up-to-date",
+        currentVersion,
+        latestVersion: currentVersion,
+        releaseUrl: rolling?.html_url || RELEASES_PAGE_URL,
+        downloadUrl: null,
+        releaseNotes: null,
+        publishedAt: rolling?.published_at ?? null,
+        checkedAt,
+        firmwareStatus: firmwareCurrentVersion ? "up-to-date" : "disconnected",
+        firmwareCurrentVersion,
+        firmwareDownloadUrl: fwAsset?.url ?? rolling?.html_url ?? RELEASES_PAGE_URL,
+        firmwareFileName: fwAsset?.name ?? "BIGTREE_TFT35_V3.0_E3.EnderDeck.bin",
+      };
     }
 
     const rawTag = release.tag_name ?? "";
-    const latestVersion = rawTag.replace(/^[vV]/, "") || currentVersion;
+    const latestVersion = rawTag.trim().replace(/^[vV]/, "") || currentVersion;
     const releaseUrl = release.html_url || RELEASES_PAGE_URL;
     const isNewer = compareSemver(latestVersion, currentVersion) > 0;
     const fwAsset = pickFirmwareAsset(release.assets);
