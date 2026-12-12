@@ -120,8 +120,29 @@ jobs:
           fi
           codesign --verify --deep --strict "$APP_PATH"
 
-      - name: Build Tauri bundle
-        if: matrix.target != 'macos'
+      - name: Build Tauri bundle (Windows)
+        if: matrix.target == 'windows'
+        working-directory: companion
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          MSI_OK=$(node -e "
+            const v = require('./src-tauri/tauri.conf.json').version;
+            const idx = v.indexOf('-');
+            if (idx === -1) { console.log('true'); process.exit(0); }
+            const pre = v.slice(idx + 1);
+            console.log(/^\d+$/.test(pre) && Number(pre) <= 65535 ? 'true' : 'false');
+          ")
+          if [ "$MSI_OK" = "true" ]; then
+            echo "Building Windows NSIS + MSI bundles for version $VERSION"
+            npm run tauri build
+          else
+            echo "Pre-release version $VERSION is not MSI-compatible; building Windows NSIS bundle only"
+            npm run tauri build -- --bundles nsis
+          fi
+
+      - name: Build Tauri bundle (Linux)
+        if: matrix.target == 'linux'
         working-directory: companion
         run: npm run tauri build
 
