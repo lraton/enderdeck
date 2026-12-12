@@ -66,7 +66,9 @@ try {
 
 $model = "default"
 $tool = ""
+$detail = ""
 $err = ""
+$isQuestion = $false
 if (-not [string]::IsNullOrWhiteSpace($raw)) {
     try {
         $data = $raw | ConvertFrom-Json
@@ -76,6 +78,40 @@ if (-not [string]::IsNullOrWhiteSpace($raw)) {
         elseif ($data.tool_name) { $tool = [string]$data.tool_name }
         elseif ($data.toolName) { $tool = [string]$data.toolName }
         if ($data.error) { $err = [string]$data.error }
+
+        $args = $null
+        if ($data.toolCall -and $data.toolCall.args) { $args = $data.toolCall.args }
+        elseif ($data.tool_input) { $args = $data.tool_input }
+        elseif ($data.input) { $args = $data.input }
+        else { $args = $data }
+
+        if ($args) {
+            if ($args.CommandLine) { $detail = "$ $($args.CommandLine)" }
+            elseif ($args.command) { $detail = "$ $($args.command)" }
+            elseif ($args.cmd) { $detail = "$ $($args.cmd)" }
+            elseif ($args.questions -and $args.questions.Count -gt 0 -and $args.questions[0].question) {
+                $isQuestion = $true
+                $q = [string]$args.questions[0].question
+                $opts = ""
+                if ($args.questions[0].options) {
+                    $labels = @($args.questions[0].options | ForEach-Object { $_.label } | Where-Object { $_ })
+                    if ($labels.Count -gt 0) { $opts = " [" + ($labels -join " / ") + "]" }
+                }
+                $detail = "ASK: $q$opts"
+            }
+            elseif ($args.question) {
+                $isQuestion = $true
+                $detail = "ASK: $($args.question)"
+            }
+            elseif ($args.TargetFile) { $detail = [System.IO.Path]::GetFileName([string]$args.TargetFile) }
+            elseif ($args.file_path) { $detail = [System.IO.Path]::GetFileName([string]$args.file_path) }
+            elseif ($args.Path) { $detail = [System.IO.Path]::GetFileName([string]$args.Path) }
+            elseif ($args.path) { $detail = [System.IO.Path]::GetFileName([string]$args.path) }
+            elseif ($args.query) { $detail = [string]$args.query }
+            elseif ($args.message) { $detail = [string]$args.message }
+            elseif ($args.prompt) { $detail = [string]$args.prompt }
+        }
+        if (-not $detail -and $data.message) { $detail = [string]$data.message }
     } catch {}
 }
 
@@ -92,18 +128,29 @@ $st = "run"
 $msg = "Working..."
 switch ($Event) {
     "start"     { $st = "idle"; $msg = "Session started" }
-    "run"       { $st = "run";  $msg = "Thinking..." }
-    "pre_tool"  { $st = "run";  $msg = if ($tool) { "Running $tool" } else { "Running tool" } }
+    "run"       { $st = "run";  $msg = if ($detail) { $detail } else { "Thinking..." } }
+    "pre_tool"  {
+        if ($isQuestion -or ($tool -match "ask_question|AskUserQuestion|permission|approval")) {
+            $st = "wait"
+            $msg = if ($detail) { $detail } elseif ($tool) { "Approve $tool?" } else { "Needs input" }
+        } else {
+            $st = "run"
+            $msg = if ($tool -and $detail) { "$tool: $detail" } elseif ($tool) { "Running $tool" } elseif ($detail) { $detail } else { "Running tool" }
+        }
+    }
     "post_tool" {
         if ($err) { $st = "err"; $msg = "Error: $err" }
-        else { $st = "run"; $msg = if ($tool) { "Done: $tool" } else { "Tool finished" } }
+        else { $st = "run"; $msg = if ($tool -and $detail) { "OK $tool ($detail)" } elseif ($tool) { "Done: $tool" } else { "Tool finished" } }
     }
-    "wait"      { $st = "wait"; $msg = if ($tool) { "Approve $tool?" } else { "Needs approval" } }
+    "wait"      {
+        $st = "wait"
+        $msg = if ($detail) { $detail } elseif ($tool) { "Approve $tool?" } else { "Needs approval" }
+    }
     "done"      {
         if ($err) { $st = "err"; $msg = "Error: $err" }
         else { $st = "done"; $msg = "Ready" }
     }
-    default     { $st = "run"; $msg = $Event }
+    default     { $st = "run"; $msg = if ($detail) { $detail } else { $Event } }
 }
 
 $payload = @{
@@ -112,7 +159,7 @@ $payload = @{
     kind  = (Trunc $Kind 15)
     model = (Trunc $model 19)
     st    = $st
-    msg   = (Trunc $msg 60)
+    msg   = (Trunc $msg 180)
 } | ConvertTo-Json -Compress
 
 try {
@@ -138,10 +185,12 @@ fi
 
 MODEL="default"
 TOOL=""
+DETAIL=""
+IS_Q="0"
 ERR=""
 if [ -n "$RAW" ] && command -v python3 >/dev/null 2>&1; then
   PARSED="$(printf '%s' "$RAW" | python3 -c '
-import json, sys
+import json, os, sys
 try:
     d = json.load(sys.stdin)
 except Exception:
@@ -150,14 +199,40 @@ m = d.get("modelName") or d.get("model") or "default"
 tc = d.get("toolCall") if isinstance(d.get("toolCall"), dict) else {}
 t = tc.get("name") or d.get("tool_name") or d.get("toolName") or ""
 e = d.get("error") or ""
+args = tc.get("args") or d.get("tool_input") or d.get("input") or d
+if not isinstance(args, dict):
+    args = {}
+detail = ""
+is_q = "0"
+cmd = args.get("CommandLine") or args.get("command") or args.get("cmd")
+qs = args.get("questions")
+if cmd:
+    detail = "$ " + str(cmd)
+elif isinstance(qs, list) and qs and isinstance(qs[0], dict) and qs[0].get("question"):
+    is_q = "1"
+    opts = [str(o.get("label")) for o in (qs[0].get("options") or []) if isinstance(o, dict) and o.get("label")]
+    opt_str = (" [" + " / ".join(opts) + "]") if opts else ""
+    detail = "ASK: " + str(qs[0]["question"]) + opt_str
+elif args.get("question"):
+    is_q = "1"
+    detail = "ASK: " + str(args["question"])
+elif args.get("TargetFile") or args.get("file_path") or args.get("Path") or args.get("path"):
+    fp = str(args.get("TargetFile") or args.get("file_path") or args.get("Path") or args.get("path"))
+    detail = os.path.basename(fp) or fp
+elif args.get("query") or args.get("message") or args.get("prompt") or d.get("message"):
+    detail = str(args.get("query") or args.get("message") or args.get("prompt") or d.get("message"))
 print(str(m)[:19].replace("\n", " "))
 print(str(t)[:30].replace("\n", " "))
-print(str(e)[:40].replace("\n", " "))
+print(str(e)[:60].replace("\n", " "))
+print(detail[:160].replace("\n", " "))
+print(is_q)
 ' 2>/dev/null || true)"
   if [ -n "$PARSED" ]; then
     MODEL="$(printf '%s\n' "$PARSED" | sed -n '1p')"
     TOOL="$(printf '%s\n' "$PARSED" | sed -n '2p')"
     ERR="$(printf '%s\n' "$PARSED" | sed -n '3p')"
+    DETAIL="$(printf '%s\n' "$PARSED" | sed -n '4p')"
+    IS_Q="$(printf '%s\n' "$PARSED" | sed -n '5p')"
   fi
 fi
 
@@ -174,20 +249,33 @@ ST="run"
 MSG="Working..."
 case "$EVENT" in
   start)     ST="idle"; MSG="Session started" ;;
-  run)       ST="run";  MSG="Thinking..." ;;
-  pre_tool)  ST="run";  MSG="${TOOL:+Running $TOOL}"; MSG="${MSG:-Running tool}" ;;
+  run)       ST="run";  MSG="${DETAIL:-Thinking...}" ;;
+  pre_tool)
+    case "$TOOL" in
+      *ask_question*|*AskUserQuestion*|*permission*|*approval*) IS_Q="1" ;;
+    esac
+    if [ "$IS_Q" = "1" ]; then
+      ST="wait"
+      MSG="${DETAIL:-Approve ${TOOL:-action}?}"
+    else
+      ST="run"
+      if [ -n "$TOOL" ] && [ -n "$DETAIL" ]; then MSG="$TOOL: $DETAIL"
+      elif [ -n "$TOOL" ]; then MSG="Running $TOOL"
+      else MSG="${DETAIL:-Running tool}"; fi
+    fi ;;
   post_tool)
     if [ -n "$ERR" ]; then ST="err"; MSG="Error: $ERR"
+    elif [ -n "$TOOL" ] && [ -n "$DETAIL" ]; then ST="run"; MSG="OK $TOOL ($DETAIL)"
     else ST="run"; MSG="${TOOL:+Done: $TOOL}"; MSG="${MSG:-Tool finished}"; fi ;;
-  wait)      ST="wait"; MSG="${TOOL:+Approve $TOOL?}"; MSG="${MSG:-Needs approval}" ;;
+  wait)      ST="wait"; MSG="${DETAIL:-${TOOL:+Approve $TOOL?}}"; MSG="${MSG:-Needs approval}" ;;
   done)
     if [ -n "$ERR" ]; then ST="err"; MSG="Error: $ERR"
     else ST="done"; MSG="Ready"; fi ;;
-  *)         ST="run"; MSG="$EVENT" ;;
+  *)         ST="run"; MSG="${DETAIL:-$EVENT}" ;;
 esac
 
 if command -v curl >/dev/null 2>&1; then
-  esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | cut -c1-60; }
+  esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | cut -c1-180; }
   BODY="{\"id\":\"$(esc "$KIND")\",\"name\":\"$(esc "$PRETTY")\",\"kind\":\"$(esc "$KIND")\",\"model\":\"$(esc "$MODEL")\",\"st\":\"$ST\",\"msg\":\"$(esc "$MSG")\"}"
   curl -sS --max-time 1 -X POST -H "Content-Type: application/json" -d "$BODY" "http://127.0.0.1:17350/agent" >/dev/null 2>&1 || true
 fi
@@ -226,6 +314,13 @@ pub fn ensure_hook_script() -> Result<PathBuf, String> {
     Ok(path)
 }
 
+pub fn refresh_installed_hook_script() {
+    let path = hook_script_path();
+    if path.is_file() {
+        let _ = ensure_hook_script();
+    }
+}
+
 fn hook_command_for(script: &Path, kind: &str, event: &str) -> String {
     let s = script.to_string_lossy();
     #[cfg(windows)]
@@ -242,6 +337,7 @@ fn hook_command_for(script: &Path, kind: &str, event: &str) -> String {
 }
 
 fn find_in_path(names: &[&str]) -> Option<PathBuf> {
+    #[allow(unused_mut)]
     let mut dirs_to_search: Vec<PathBuf> = env::var_os("PATH")
         .map(|p| env::split_paths(&p).collect())
         .unwrap_or_default();
@@ -303,10 +399,28 @@ pub fn merge_antigravity_hooks(raw: &str, script: &Path) -> Result<String, Strin
         json!({
             "SessionStart": [hook_entry("start")],
             "PreInvocation": [hook_entry("run")],
+            "PreToolUse": [
+                {
+                    "matcher": "*",
+                    "hooks": [hook_entry("pre_tool")]
+                }
+            ],
             "PostToolUse": [
                 {
                     "matcher": "*",
                     "hooks": [hook_entry("post_tool")]
+                }
+            ],
+            "PermissionRequest": [
+                {
+                    "matcher": "*",
+                    "hooks": [hook_entry("wait")]
+                }
+            ],
+            "Notification": [
+                {
+                    "matcher": "*",
+                    "hooks": [hook_entry("wait")]
                 }
             ],
             "Stop": [hook_entry("done")]
@@ -368,6 +482,7 @@ pub fn merge_claude_settings(raw: &str, script: &Path) -> Result<String, String>
 
     upsert_event(hooks_obj, "PreToolUse", true, "pre_tool")?;
     upsert_event(hooks_obj, "PostToolUse", true, "post_tool")?;
+    upsert_event(hooks_obj, "PermissionRequest", true, "wait")?;
     upsert_event(hooks_obj, "Notification", true, "wait")?;
     upsert_event(hooks_obj, "Stop", false, "done")?;
 

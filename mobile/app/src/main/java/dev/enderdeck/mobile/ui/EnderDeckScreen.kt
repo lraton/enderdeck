@@ -132,11 +132,7 @@ enum class MobileTab(val index: Int, val label: String, val icon: ImageVector) {
 
 private data class DisplayAdaptation(
     val outerPad: Dp,
-    val cardRadius: Dp,
-    val leftCutoutHeightDp: Dp,
-    val hasLeftCenterCutout: Boolean,
-    val rightCutoutPad: Dp,
-    val topCenterCutoutWidth: Dp
+    val cardRadius: Dp
 )
 
 @Composable
@@ -144,10 +140,8 @@ private fun rememberDisplayAdaptation(uiStyle: Int): DisplayAdaptation {
     val view = LocalView.current
     val density = LocalDensity.current
     val insets = view.rootWindowInsets
-    val screenW = view.width
-    val screenH = view.height
 
-    return remember(view, density, insets, screenW, screenH, uiStyle) {
+    return remember(view, density, insets, uiStyle) {
         val cornerDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val radii = listOf(
                 RoundedCorner.POSITION_TOP_LEFT,
@@ -167,38 +161,9 @@ private fun rememberDisplayAdaptation(uiStyle: Int): DisplayAdaptation {
             else -> baseCardRadius
         }
 
-        var leftCutoutHeightDp = 0.dp
-        var hasLeftCenterCutout = false
-        var rightCutoutPad = 0.dp
-        var topCenterCutoutWidth = 0.dp
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && screenW > 0 && screenH > 0) {
-            val rects = insets?.displayCutout?.boundingRects.orEmpty()
-            for (rect in rects) {
-                if (rect.left < screenW / 4 && rect.right > 0) {
-                    val hDp = with(density) { rect.height().toDp() }
-                    if (hDp > leftCutoutHeightDp) leftCutoutHeightDp = hDp
-                    val cy = rect.centerY()
-                    if (cy in (screenH / 4)..(screenH * 3 / 4)) {
-                        hasLeftCenterCutout = true
-                    }
-                } else if (rect.right > screenW * 3 / 4 && rect.left < screenW) {
-                    val wDp = with(density) { rect.width().toDp() }
-                    if (wDp > rightCutoutPad) rightCutoutPad = wDp
-                } else if (rect.top < screenH / 4 && rect.centerX() in (screenW / 4)..(screenW * 3 / 4)) {
-                    val wDp = with(density) { rect.width().toDp() }
-                    if (wDp > topCenterCutoutWidth) topCenterCutoutWidth = wDp
-                }
-            }
-        }
-
         DisplayAdaptation(
             outerPad = outerPad,
-            cardRadius = cardRadius,
-            leftCutoutHeightDp = leftCutoutHeightDp,
-            hasLeftCenterCutout = hasLeftCenterCutout,
-            rightCutoutPad = rightCutoutPad,
-            topCenterCutoutWidth = topCenterCutoutWidth
+            cardRadius = cardRadius
         )
     }
 }
@@ -318,110 +283,52 @@ fun EnderDeckRoot(
                         }
                     }
 
-                    if (adaptation.hasLeftCenterCutout) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onSecretTap() }
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onSecretTap() }
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (uiState.pcConnected) DeckPalette.Accent else DeckPalette.Amber
-                                        )
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = "ED",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    color = DeckPalette.TextPrimary
-                                )
-                            }
-                            renderNavTab(MobileTab.DECK)
-                            renderNavTab(MobileTab.TELEM)
-                        }
-
-                        Spacer(Modifier.height((adaptation.leftCutoutHeightDp + 6.dp).coerceAtLeast(28.dp)))
-
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            renderNavTab(MobileTab.AUDIO)
-                            renderNavTab(MobileTab.AGENTS)
-                            renderNavTab(MobileTab.SETTINGS)
                             Box(
                                 modifier = Modifier
-                                    .size(30.dp)
+                                    .size(8.dp)
                                     .clip(CircleShape)
-                                    .clickable { onToggleManualDim() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Bedtime,
-                                    contentDescription = "Dim Screen",
-                                    tint = DeckPalette.TextMuted,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onSecretTap() }
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (uiState.pcConnected) DeckPalette.Accent else DeckPalette.Amber
-                                        )
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = "ED",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    color = DeckPalette.TextPrimary
-                                )
-                            }
-
-                            MobileTab.entries.forEach { tab ->
-                                renderNavTab(tab)
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .clickable { onToggleManualDim() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Bedtime,
-                                contentDescription = "Dim Screen",
-                                tint = DeckPalette.TextMuted,
-                                modifier = Modifier.size(17.dp)
+                                    .background(
+                                        if (uiState.pcConnected) DeckPalette.Accent else DeckPalette.Amber
+                                    )
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "ED",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = DeckPalette.TextPrimary
                             )
                         }
+
+                        MobileTab.entries.forEach { tab ->
+                            renderNavTab(tab)
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .clickable { onToggleManualDim() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bedtime,
+                            contentDescription = "Dim Screen",
+                            tint = DeckPalette.TextMuted,
+                            modifier = Modifier.size(17.dp)
+                        )
                     }
                 }
             }
@@ -431,7 +338,7 @@ fun EnderDeckRoot(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(start = 10.dp, end = 6.dp + adaptation.rightCutoutPad, top = 4.dp, bottom = 4.dp)
+                    .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
             ) {
                 val activePageName = if (activeTab == MobileTab.DECK) {
                     uiState.pages.getOrNull(pagerState.currentPage)?.name
@@ -442,7 +349,6 @@ fun EnderDeckRoot(
                     uiState = uiState,
                     pendingApprovals = pendingApprovals,
                     activePageName = activePageName,
-                    topCenterCutoutWidth = adaptation.topCenterCutoutWidth,
                     onJumpAgents = { activeTab = MobileTab.AGENTS },
                     onReconnect = onReconnect
                 )
@@ -517,7 +423,6 @@ private fun TopStatusStrip(
     uiState: DeckUiState,
     pendingApprovals: Int,
     activePageName: String?,
-    topCenterCutoutWidth: Dp,
     onJumpAgents: () -> Unit,
     onReconnect: () -> Unit
 ) {
@@ -586,10 +491,6 @@ private fun TopStatusStrip(
                     )
                 }
             }
-        }
-
-        if (topCenterCutoutWidth > 0.dp) {
-            Spacer(Modifier.width(topCenterCutoutWidth + 8.dp))
         }
 
         Row(

@@ -14,7 +14,7 @@ const sidebars = {
       type: 'category',
       label: 'Guides',
       collapsed: false,
-      items: ['guides/hardware-wiring', 'guides/offline-profiles', 'guides/companion-app'],
+      items: ['guides/hardware-wiring', 'guides/offline-profiles', 'guides/companion-app', 'guides/mobile-app'],
     },
     {
       type: 'category',

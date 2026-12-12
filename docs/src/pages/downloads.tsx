@@ -46,7 +46,7 @@ export default function Downloads(): JSX.Element {
             <h2 className={styles.sectionTitle}>STM32F207VCT6 Firmware</h2>
             <div className={styles.fwCard}>
               <div className={styles.fwInfo}>
-                <div className={styles.badge}>v0.8.0 · BTT TFT35 E3 V3.0</div>
+                <div className={styles.badge}>v1.0.0-beta.1 · BTT TFT35 E3 V3.0</div>
                 <h3>BIGTREE_TFT35_V3.0_E3.EnderDeck.bin</h3>
                 <p>
                   Linked at <code>0x08008000</code> for the stock 32 KB BigTreeTech SD bootloader.
@@ -78,9 +78,9 @@ export default function Downloads(): JSX.Element {
                 <div className={styles.osTag}>Windows 11 / 10 (x64)</div>
                 <h3>.exe / .msi Installer</h3>
                 <ul>
-                  <li>Native Windows Core Audio (Master + Mic)</li>
-                  <li>Windows Media Session Now Playing sync</li>
-                  <li>OS connect/disconnect alerts &amp; 1-click Android USB ADB bridge</li>
+                  <li>Dynamic Core Audio (Master, Mic &amp; active per-app sessions)</li>
+                  <li>Live SMTC Now Playing timeline &amp; N-page Mobile Deck Editor</li>
+                  <li>PC OS connect/disconnect alerts &amp; 1-click USB ADB auto-updater</li>
                 </ul>
                 <a
                   className={styles.btnPrimary}
@@ -133,9 +133,9 @@ export default function Downloads(): JSX.Element {
                 <div className={styles.osTag}>Android 8.0+ (Landscape USB Deck)</div>
                 <h3>EnderDeck-Mobile.apk</h3>
                 <ul>
-                  <li>USB cable mode via ADB reverse tunnel (no Wi-Fi required)</li>
-                  <li>2×8 Deck, Telemetry, 4-Channel Mixer, Media &amp; AI Agents</li>
-                  <li>AMOLED black, Keep Awake, &amp; Volume-Key PC Knob mode</li>
+                  <li>Swipeable N-page × N-tile Deck over USB ADB (no Wi-Fi required)</li>
+                  <li>Dynamic Active Mixer, live track progress &amp; Terminal AI Agents</li>
+                  <li>AMOLED black, Volume-Key PC Knob &amp; in-app + USB updates</li>
                 </ul>
                 <a
                   className={styles.btnPrimary}

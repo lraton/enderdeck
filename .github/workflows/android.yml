@@ -6,11 +6,25 @@ permissions:
 on:
   push:
     branches: [ main, master ]
+    paths:
+      - 'mobile/**'
+      - 'scripts/build_bad_apple_asset.py'
+      - 'scripts/sync_version.py'
+      - '.github/workflows/android.yml'
     tags:
       - 'v*'
   pull_request:
     branches: [ main, master ]
+    paths:
+      - 'mobile/**'
+      - 'scripts/build_bad_apple_asset.py'
+      - 'scripts/sync_version.py'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build-android:
@@ -29,8 +43,10 @@ jobs:
 
       - name: Setup Android SDK (API 35)
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          if [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -41,18 +57,27 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: python3 scripts/sync_version.py "${{ github.ref_name }}"
 
+      - name: Cache Bad Apple!! easter egg assets
+        id: cache-bad-apple
+        uses: actions/cache@v4
+        with:
+          path: mobile/app/src/main/assets
+          key: bad-apple-assets-v2-${{ hashFiles('scripts/build_bad_apple_asset.py') }}
+
       - name: Build Bad Apple!! easter egg assets
+        if: steps.cache-bad-apple.outputs.cache-hit != 'true'
         continue-on-error: true
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
           python3 scripts/build_bad_apple_asset.py
+          ls -lh mobile/app/src/main/assets/
 
       - name: Build Android APK
         run: |
           if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
-            gradle -p mobile assembleDebug
+            gradle -p mobile assembleDebug --build-cache
           else
-            gradle -p mobile assembleDebug -PandroidVersionCode=$((800 + ${{ github.run_number }}))
+            gradle -p mobile assembleDebug --build-cache -PandroidVersionCode=$((800 + ${{ github.run_number }}))
           fi
           mkdir -p mobile/dist
           cp mobile/app/build/outputs/apk/debug/app-debug.apk mobile/dist/EnderDeck-Mobile.apk

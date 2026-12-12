@@ -261,6 +261,7 @@ fn send_test_agent(state: State<SharedState>, kind: String, name: String) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    agent_hooks::refresh_installed_hook_script();
     let shared = new_shared_state();
     serial_bridge::start_serial_worker(shared.clone());
     usb_bridge::start_usb_bridge(shared.clone());

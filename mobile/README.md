@@ -1,15 +1,17 @@
 # EnderDeck Mobile (Android Landscape USB Deck)
 
-Native Android **landscape** companion client for **EnderDeck** that mirrors the full TFT35 E3 V3.0 experience over a **USB cable** (no Wi-Fi required).
+Native Android **landscape** companion client for **EnderDeck** that turns your phone into a customizable USB-cable StreamDeck (no Wi-Fi required).
 
 ## Features
-- **Landscape Deck Grid (2×8)**: Tap (`click`) and long-press (`long`) macro tiles synced directly from EnderDeck Companion, with haptic feedback and offline button persistence.
+
+- **Horizontal Swipeable Deck (`N` Pages × `N` Tiles)**: Swipe horizontally between custom pages (`3×2` to `6×4` tiles) synced from EnderDeck Companion, with tap (`click`), long-press (`long`), haptic feedback, and offline persistence.
 - **PC Telemetry & Clock**: Live CPU, RAM, GPU, Temp, Disk, Network DL/UL, and process count.
-- **4-Channel Audio Mixer & Now Playing**: Control Master, Mic, Headset, and Music volumes/mutes plus Prev / Play-Pause / Next media transport.
-- **AI Agents & Notifications**: Live Claude / Antigravity / Cursor / Codex status and one-tap Confirm / Deny prompts.
-- **Phone-Specific Settings**: Keep Screen Awake, Immersive Fullscreen, AMOLED Pure Black mode, Brightness & Auto-Dim timeout, Landscape orientation lock, and Hardware Volume Keys mode (use phone volume buttons as a PC Master Volume or Brightness rotary knob!).
+- **Dynamic Active PC Mixer & Smooth Now Playing**: Shows only active PC audio channels (Master, Mic, and active Windows app sessions) with live-interpolated track progress (`mm:ss / mm:ss`) and media transport.
+- **Terminal-Style AI Agents**: Full-width monospace terminal showing live agent logs and `[Y] CONFIRM` / `[N] DENY` approval buttons.
+- **Phone-Specific Settings & Updates**: Keep Screen Awake, Immersive Fullscreen, AMOLED Pure Black mode, Brightness & Auto-Dim timeout, Landscape orientation lock, Hardware Volume Keys mode, and an **App Updates** card for in-app APK self-updates (plus 1-click USB updates from Companion).
 
 ## USB Cable Setup (No Wi-Fi)
+
 1. On Android, enable **Developer Options → USB Debugging**.
 2. Connect your phone to your PC with a USB data cable and accept the USB Debugging prompt.
 3. Launch **EnderDeck Companion** on your PC (Windows, macOS, or Linux). The Companion automatically runs `adb reverse tcp:17351 tcp:17351` and starts the USB bridge on `127.0.0.1:17351`.
@@ -18,7 +20,9 @@ Native Android **landscape** companion client for **EnderDeck** that mirrors the
 *(Manual fallback if `adb` is not in your PATH: `adb reverse tcp:17351 tcp:17351`)*
 
 ## Building the APK Locally
+
 Requires Android SDK (API 35) and JDK 17:
+
 ```bash
 gradle -p mobile assembleDebug
 # Output: mobile/app/build/outputs/apk/debug/app-debug.apk
