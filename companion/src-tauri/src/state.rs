@@ -17,6 +17,21 @@ pub struct DeckButton {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MobilePage {
+    pub name: String,
+    pub cols: u8,
+    pub rows: u8,
+    pub buttons: Vec<DeckButton>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentLogEntry {
+    pub ts: String,
+    pub state: String,
+    pub line: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TftSettings {
     pub bright: u8,
     pub led_en: bool,
@@ -64,6 +79,8 @@ pub struct AgentRecord {
     pub state: String,
     pub msg: String,
     pub decision: Option<String>, // "confirm" | "deny"
+    #[serde(default)]
+    pub logs: Vec<AgentLogEntry>,
 }
 
 fn default_auto_update() -> bool {
@@ -72,6 +89,57 @@ fn default_auto_update() -> bool {
 
 fn default_device_notifications() -> bool {
     true
+}
+
+fn default_mobile_pages() -> Vec<MobilePage> {
+    let p0 = [
+        ("browser", "Browser", 0x38BDF8, "url", "https://google.com"),
+        ("terminal", "Terminal", 0x3FD975, "app", "terminal"),
+        ("files", "Files", 0xF59E0B, "app", "files"),
+        ("editor", "Editor", 0xA78BFA, "app", "code"),
+        ("mail", "Mail", 0x38BDF8, "url", "mailto:"),
+        ("music", "Music", 0xEF4444, "media", "play"),
+        ("calc", "Calc", 0xF59E0B, "app", "calc"),
+        ("settings", "Settings", 0x94A3B8, "none", ""),
+    ];
+    let p1 = [
+        ("git_sync", "Git Sync", 0xF59E0B, "shell", "git status"),
+        ("docker", "Docker", 0x38BDF8, "shell", "docker ps"),
+        ("build", "Build", 0x3FD975, "none", ""),
+        ("tests", "Run Tests", 0xA78BFA, "none", ""),
+        ("obs_rec", "OBS Rec", 0xEF4444, "none", ""),
+        ("mic_mute", "Mic Mute", 0xEF4444, "media", "mic_mute"),
+        ("screenshot", "Snip", 0xF59E0B, "none", ""),
+        ("lock_pc", "Lock PC", 0x64748B, "none", ""),
+    ];
+    let make_btns = |page: u8, defs: &[(&str, &str, u32, &str, &str)]| -> Vec<DeckButton> {
+        defs.iter()
+            .enumerate()
+            .map(|(i, (id, lbl, col, at, av))| DeckButton {
+                page,
+                index: i as u8,
+                id: (*id).to_string(),
+                label: (*lbl).to_string(),
+                color: *col,
+                action_type: (*at).to_string(),
+                action_value: (*av).to_string(),
+            })
+            .collect()
+    };
+    vec![
+        MobilePage {
+            name: "Apps".to_string(),
+            cols: 4,
+            rows: 2,
+            buttons: make_btns(0, &p0),
+        },
+        MobilePage {
+            name: "Dev & Media".to_string(),
+            cols: 4,
+            rows: 2,
+            buttons: make_btns(1, &p1),
+        },
+    ]
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,6 +153,8 @@ pub struct CompanionConfig {
     pub device_notifications: bool,
     pub tft: TftSettings,
     pub buttons: Vec<DeckButton>,
+    #[serde(default = "default_mobile_pages")]
+    pub mobile_pages: Vec<MobilePage>,
 }
 
 impl Default for CompanionConfig {
@@ -140,6 +210,7 @@ impl Default for CompanionConfig {
             device_notifications: true,
             tft: TftSettings::default(),
             buttons,
+            mobile_pages: default_mobile_pages(),
         }
     }
 }
@@ -172,7 +243,13 @@ impl AppInner {
         if self.tx_queue.len() < 64 {
             self.tx_queue.push(pkt.clone());
         }
-        if self.status.usb_connected && self.usb_tx_queue.len() < 64 {
+        if self.status.usb_connected && self.usb_tx_queue.len() < 256 {
+            self.usb_tx_queue.push(pkt);
+        }
+    }
+
+    pub fn push_usb_tx(&mut self, pkt: String) {
+        if self.status.usb_connected && self.usb_tx_queue.len() < 256 {
             self.usb_tx_queue.push(pkt);
         }
     }

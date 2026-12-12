@@ -29,6 +29,13 @@ data class DeckButton(
     val activeToggle: Boolean = false
 )
 
+data class DeckPage(
+    val index: Int,
+    val name: String,
+    val cols: Int = 4,
+    val rows: Int = 2
+)
+
 data class SysStats(
     val cpu: Int = 0,
     val ram: Int = 0,
@@ -41,8 +48,10 @@ data class SysStats(
 )
 
 data class MixerChannel(
+    val id: String,
     val ch: Int,
     val name: String,
+    val kind: String = "out",
     val vol: Int = 75,
     val muted: Boolean = false
 )
@@ -51,6 +60,9 @@ data class TrackInfo(
     val title: String = "No Track Playing",
     val artist: String = "EnderDeck Media",
     val pct: Int = 0,
+    val posMs: Long = 0L,
+    val durMs: Long = 0L,
+    val updatedAtMs: Long = 0L,
     val playing: Boolean = false
 )
 
@@ -62,6 +74,13 @@ data class AgentInfo(
     val state: String,
     val msg: String,
     val timestampMs: Long = System.currentTimeMillis()
+)
+
+data class AgentLogLine(
+    val ts: String,
+    val agentId: String,
+    val state: String,
+    val text: String
 )
 
 data class NotifyItem(
@@ -99,15 +118,19 @@ data class DeckUiState(
     val micMuted: Boolean = false,
     val track: TrackInfo = TrackInfo(),
     val mixer: List<MixerChannel> = listOf(
-        MixerChannel(0, "Master", 75, false),
-        MixerChannel(1, "Mic", 80, false),
-        MixerChannel(2, "Headset", 70, false),
-        MixerChannel(3, "Music", 65, false)
+        MixerChannel("master", 0, "Master", "out", 75, false)
     ),
+    val pages: List<DeckPage> = defaultDeckPages(),
     val buttons: List<DeckButton> = defaultDeckButtons(),
     val agents: List<AgentInfo> = emptyList(),
+    val agentLogs: List<AgentLogLine> = emptyList(),
     val notifications: List<NotifyItem> = emptyList(),
     val activeBanner: NotifyItem? = null
+)
+
+fun defaultDeckPages(): List<DeckPage> = listOf(
+    DeckPage(0, "Apps", 4, 2),
+    DeckPage(1, "Dev & Media", 4, 2)
 )
 
 fun defaultDeckButtons(): List<DeckButton> = listOf(

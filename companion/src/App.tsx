@@ -31,6 +31,7 @@ import {
   apiInstallAndroidAdb,
   apiListInstalledApps,
   apiOpenExternalUrl,
+  apiSaveMobilePages,
   apiSendTestAgent,
   apiTriggerCalibrate,
   apiSetAutoUpdate,
@@ -38,6 +39,7 @@ import {
   apiSetDeviceNotifications,
   apiSetSerial,
   apiSyncAllButtons,
+  apiSyncMobileDeck,
   apiUninstallAgentHook,
   apiUpdateButton,
 } from "./tauriBridge";
@@ -48,6 +50,7 @@ import {
   DeckButton,
   DetectedAgentHook,
   InstalledApp,
+  MobilePage,
   OsDiagnostics,
   TftSettings,
   UpdateCheckResult,
@@ -151,7 +154,10 @@ export default function App() {
     initialized: false,
   });
 
+  const [deckTarget, setDeckTarget] = useState<"tft" | "mobile">("tft");
+  const targetAutoInitRef = useRef(false);
   const [deckPage, setDeckPage] = useState<0 | 1>(0);
+  const [mobilePageIdx, setMobilePageIdx] = useState(0);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -248,6 +254,14 @@ export default function App() {
   }, [status?.connected, status?.usb_connected, status?.port, cfg?.device_notifications]);
 
   useEffect(() => {
+    if (!status || targetAutoInitRef.current) return;
+    targetAutoInitRef.current = true;
+    if (status.usb_connected && !status.connected) {
+      setDeckTarget("mobile");
+    }
+  }, [status?.usb_connected, status?.connected]);
+
+  useEffect(() => {
     if (!cfg?.auto_update) return;
     let cancelled = false;
     const run = async () => {
@@ -292,25 +306,171 @@ export default function App() {
     return <div className="loading">Loading EnderDeck Companion...</div>;
   }
 
-  const pageButtons = cfg.buttons.filter((b) => b.page === deckPage);
+  const mobilePages: MobilePage[] =
+    cfg.mobile_pages && cfg.mobile_pages.length > 0
+      ? cfg.mobile_pages
+      : [
+          {
+            name: "Apps",
+            cols: 4,
+            rows: 2,
+            buttons: cfg.buttons.filter((b) => b.page === 0),
+          },
+          {
+            name: "Dev & Media",
+            cols: 4,
+            rows: 2,
+            buttons: cfg.buttons.filter((b) => b.page === 1),
+          },
+        ];
+  const safeMobilePageIdx = Math.min(mobilePageIdx, mobilePages.length - 1);
+  const activeMobilePage = mobilePages[safeMobilePageIdx];
+
+  const pageButtons =
+    deckTarget === "tft"
+      ? cfg.buttons.filter((b) => b.page === deckPage)
+      : activeMobilePage.buttons;
   const activeBtn =
     pageButtons.find((b) => b.index === selectedIdx) || pageButtons[0];
+
+  const setMobilePagesState = (nextPages: MobilePage[]) => {
+    setCfg({ ...cfg, mobile_pages: nextPages });
+  };
 
   const updateSelected = (patch: Partial<DeckButton>) => {
     if (!activeBtn) return;
     const updated = { ...activeBtn, ...patch };
-    setCfg({
-      ...cfg,
-      buttons: cfg.buttons.map((b) =>
-        b.page === updated.page && b.index === updated.index ? updated : b
-      ),
+    if (deckTarget === "tft") {
+      setCfg({
+        ...cfg,
+        buttons: cfg.buttons.map((b) =>
+          b.page === updated.page && b.index === updated.index ? updated : b
+        ),
+      });
+    } else {
+      const nextPages = mobilePages.map((pg, pIdx) =>
+        pIdx === safeMobilePageIdx
+          ? {
+              ...pg,
+              buttons: pg.buttons.map((b) =>
+                b.index === updated.index ? updated : b
+              ),
+            }
+          : pg
+      );
+      setMobilePagesState(nextPages);
+    }
+  };
+
+  const resizeMobilePage = (pageIdx: number, nextCols: number, nextRows: number) => {
+    const cols = Math.max(3, Math.min(6, nextCols));
+    const rows = Math.max(2, Math.min(4, nextRows));
+    const total = cols * rows;
+    const curPage = mobilePages[pageIdx];
+    const nextBtns: DeckButton[] = [];
+    for (let i = 0; i < total; i++) {
+      const existing = curPage.buttons.find((b) => b.index === i);
+      if (existing) {
+        nextBtns.push({ ...existing, page: pageIdx, index: i });
+      } else {
+        nextBtns.push({
+          page: pageIdx,
+          index: i,
+          id: `custom_${pageIdx}_${i}`,
+          label: `Tile ${i + 1}`,
+          color: SWATCHES[i % SWATCHES.length],
+          action_type: "none",
+          action_value: "",
+        });
+      }
+    }
+    const nextPages = mobilePages.map((pg, idx) =>
+      idx === pageIdx ? { ...pg, cols, rows, buttons: nextBtns } : pg
+    );
+    setMobilePagesState(nextPages);
+    if (selectedIdx >= total) {
+      setSelectedIdx(0);
+    }
+  };
+
+  const addMobilePage = () => {
+    if (mobilePages.length >= 12) {
+      notify("Maximum 12 mobile pages");
+      return;
+    }
+    const newIdx = mobilePages.length;
+    const cols = activeMobilePage.cols;
+    const rows = activeMobilePage.rows;
+    const total = cols * rows;
+    const buttons: DeckButton[] = Array.from({ length: total }, (_, i) => ({
+      page: newIdx,
+      index: i,
+      id: `custom_${newIdx}_${i}`,
+      label: `Tile ${i + 1}`,
+      color: SWATCHES[i % SWATCHES.length],
+      action_type: "none",
+      action_value: "",
+    }));
+    const nextPages = [
+      ...mobilePages,
+      { name: `Page ${newIdx + 1}`, cols, rows, buttons },
+    ];
+    setMobilePagesState(nextPages);
+    setMobilePageIdx(newIdx);
+    setSelectedIdx(0);
+  };
+
+  const removeMobilePage = (pageIdx: number) => {
+    if (mobilePages.length <= 1) return;
+    const nextPages = mobilePages
+      .filter((_, idx) => idx !== pageIdx)
+      .map((pg, newIdx) => ({
+        ...pg,
+        buttons: pg.buttons.map((b) => ({ ...b, page: newIdx })),
+      }));
+    setMobilePagesState(nextPages);
+    setMobilePageIdx(Math.max(0, Math.min(safeMobilePageIdx, nextPages.length - 1)));
+    setSelectedIdx(0);
+  };
+
+  const copyTftToMobilePage = (pageIdx: number) => {
+    const tftBtns = cfg.buttons.filter((b) => b.page === (pageIdx % 2));
+    const curPage = mobilePages[pageIdx];
+    const total = curPage.cols * curPage.rows;
+    const nextBtns: DeckButton[] = Array.from({ length: total }, (_, i) => {
+      const src = tftBtns.find((b) => b.index === i);
+      if (src) {
+        return { ...src, page: pageIdx, index: i };
+      }
+      const existing = curPage.buttons.find((b) => b.index === i);
+      return (
+        existing ?? {
+          page: pageIdx,
+          index: i,
+          id: `custom_${pageIdx}_${i}`,
+          label: `Tile ${i + 1}`,
+          color: SWATCHES[i % SWATCHES.length],
+          action_type: "none",
+          action_value: "",
+        }
+      );
     });
+    const nextPages = mobilePages.map((pg, idx) =>
+      idx === pageIdx ? { ...pg, buttons: nextBtns } : pg
+    );
+    setMobilePagesState(nextPages);
+    notify("Copied TFT35 layout to page");
   };
 
   const saveButton = async () => {
     if (!activeBtn) return;
-    await apiUpdateButton(activeBtn);
-    notify(`Synced "${activeBtn.label}" to TFT35`);
+    if (deckTarget === "tft") {
+      await apiUpdateButton(activeBtn);
+      notify(`Synced "${activeBtn.label}" to TFT35`);
+    } else {
+      await apiSaveMobilePages(mobilePages);
+      notify(`Synced "${activeBtn.label}" & mobile pages to phone`);
+    }
   };
 
   const exportDeckTxt = () => {
@@ -466,31 +626,189 @@ export default function App() {
         {tab === "deck" && (
           <div className="deck-layout">
             <section className="card deck-stage">
+              <div className="target-bar">
+                <div className="seg-group">
+                  <button
+                    type="button"
+                    className={`seg-btn ${deckTarget === "tft" ? "seg-btn-on" : ""}`}
+                    onClick={() => {
+                      setDeckTarget("tft");
+                      setSelectedIdx(0);
+                    }}
+                  >
+                    TFT35 (4×2 · 2 Pages)
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn ${deckTarget === "mobile" ? "seg-btn-on" : ""}`}
+                    onClick={() => {
+                      setDeckTarget("mobile");
+                      setSelectedIdx(0);
+                    }}
+                  >
+                    Mobile Phone (N Pages × N Tiles)
+                  </button>
+                </div>
+              </div>
+
               <div className="section-head">
                 <div>
-                  <h3>TFT35 Rapid Keys</h3>
+                  <h3>
+                    {deckTarget === "tft"
+                      ? "TFT35 Rapid Keys"
+                      : `Mobile Deck · ${activeMobilePage.name} (${activeMobilePage.cols}×${activeMobilePage.rows})`}
+                  </h3>
                   <p className="muted">
                     Tap a tile to customize its icon, color, and PC action
                   </p>
                 </div>
                 <div className="row-gap">
-                  <button
-                    className="btn-sec"
-                    onClick={async () => {
-                      await apiSyncAllButtons();
-                      notify("Synced all 16 buttons to TFT35");
-                    }}
-                  >
-                    <Send size={14} /> Sync All
-                  </button>
-                  <button className="btn-sec" onClick={exportDeckTxt}>
-                    <Download size={14} /> DECK.TXT
-                  </button>
+                  {deckTarget === "tft" ? (
+                    <>
+                      <button
+                        className="btn-sec"
+                        onClick={async () => {
+                          await apiSyncAllButtons();
+                          notify("Synced all 16 buttons to TFT35");
+                        }}
+                      >
+                        <Send size={14} /> Sync All
+                      </button>
+                      <button className="btn-sec" onClick={exportDeckTxt}>
+                        <Download size={14} /> DECK.TXT
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        className="btn-sec"
+                        onClick={() => copyTftToMobilePage(safeMobilePageIdx)}
+                      >
+                        Copy from TFT35
+                      </button>
+                      <button
+                        className="btn-sec"
+                        onClick={async () => {
+                          await apiSaveMobilePages(mobilePages);
+                          await apiSyncMobileDeck();
+                          notify(`Synced ${mobilePages.length} pages to phone`);
+                        }}
+                      >
+                        <Send size={14} /> Sync Phone
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
+              {deckTarget === "mobile" && (
+                <div className="mobile-page-controls">
+                  <div className="mobile-page-tabs">
+                    {mobilePages.map((pg, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        className={`seg-btn ${
+                          safeMobilePageIdx === idx ? "seg-btn-on" : ""
+                        }`}
+                        onClick={() => {
+                          setMobilePageIdx(idx);
+                          setSelectedIdx(0);
+                        }}
+                      >
+                        {pg.name || `Page ${idx + 1}`}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="btn-mini"
+                      onClick={addMobilePage}
+                    >
+                      + Add Page
+                    </button>
+                    {mobilePages.length > 1 && (
+                      <button
+                        type="button"
+                        className="btn-mini"
+                        onClick={() => removeMobilePage(safeMobilePageIdx)}
+                      >
+                        - Remove
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="mobile-grid-bar">
+                    <label className="field-inline">
+                      <span>Page Name</span>
+                      <input
+                        className="input-sm"
+                        value={activeMobilePage.name}
+                        maxLength={20}
+                        onChange={(e) => {
+                          const name = e.target.value;
+                          setMobilePagesState(
+                            mobilePages.map((pg, idx) =>
+                              idx === safeMobilePageIdx ? { ...pg, name } : pg
+                            )
+                          );
+                        }}
+                      />
+                    </label>
+                    <label className="field-inline">
+                      <span>Cols</span>
+                      <select
+                        className="input-sm"
+                        value={activeMobilePage.cols}
+                        onChange={(e) =>
+                          resizeMobilePage(
+                            safeMobilePageIdx,
+                            Number(e.target.value),
+                            activeMobilePage.rows
+                          )
+                        }
+                      >
+                        {[3, 4, 5, 6].map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field-inline">
+                      <span>Rows</span>
+                      <select
+                        className="input-sm"
+                        value={activeMobilePage.rows}
+                        onChange={(e) =>
+                          resizeMobilePage(
+                            safeMobilePageIdx,
+                            activeMobilePage.cols,
+                            Number(e.target.value)
+                          )
+                        }
+                      >
+                        {[2, 3, 4].map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              )}
+
               <div className="bezel-preview">
-                <div className="deck-grid">
+                <div
+                  className="deck-grid"
+                  style={
+                    deckTarget === "mobile"
+                      ? {
+                          gridTemplateColumns: `repeat(${activeMobilePage.cols}, minmax(0, 1fr))`,
+                        }
+                      : undefined
+                  }
+                >
                   {pageButtons.map((b) => {
                     const col = hexStr(b.color);
                     const isSel = activeBtn?.index === b.index;
@@ -512,20 +830,22 @@ export default function App() {
                   })}
                 </div>
 
-                <div className="bezel-dots">
-                  <button
-                    type="button"
-                    className={`dot-pill ${deckPage === 0 ? "dot-pill-on" : ""}`}
-                    onClick={() => setDeckPage(0)}
-                    aria-label="Page 1"
-                  />
-                  <button
-                    type="button"
-                    className={`dot-pill ${deckPage === 1 ? "dot-pill-on" : ""}`}
-                    onClick={() => setDeckPage(1)}
-                    aria-label="Page 2"
-                  />
-                </div>
+                {deckTarget === "tft" && (
+                  <div className="bezel-dots">
+                    <button
+                      type="button"
+                      className={`dot-pill ${deckPage === 0 ? "dot-pill-on" : ""}`}
+                      onClick={() => setDeckPage(0)}
+                      aria-label="Page 1"
+                    />
+                    <button
+                      type="button"
+                      className={`dot-pill ${deckPage === 1 ? "dot-pill-on" : ""}`}
+                      onClick={() => setDeckPage(1)}
+                      aria-label="Page 2"
+                    />
+                  </div>
+                )}
               </div>
             </section>
 
@@ -700,7 +1020,10 @@ export default function App() {
                 )}
 
                 <button className="btn-prim btn-lg" onClick={saveButton}>
-                  <Save size={16} /> Apply &amp; Sync to TFT35
+                  <Save size={16} />{" "}
+                  {deckTarget === "tft"
+                    ? "Apply & Sync to TFT35"
+                    : "Apply & Sync to Phone"}
                 </button>
               </section>
             )}

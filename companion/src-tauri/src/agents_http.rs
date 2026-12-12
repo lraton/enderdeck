@@ -1,4 +1,5 @@
-use crate::state::{AgentRecord, SharedState};
+use crate::state::{AgentLogEntry, AgentRecord, SharedState};
+use chrono::Local;
 use serde::Deserialize;
 use serde_json::json;
 use std::thread;
@@ -35,14 +36,43 @@ pub fn start_agents_http_server(state: SharedState) {
                 let mut body = String::new();
                 let _ = req.as_reader().read_to_string(&mut body);
                 if let Ok(p) = serde_json::from_str::<AgentPayload>(&body) {
+                    let ts = Local::now().format("%H:%M:%S").to_string();
+                    let st_str = p.st.unwrap_or_else(|| "run".into());
+                    let msg_str = p.msg.unwrap_or_default();
+                    let name_str = p.name.unwrap_or_else(|| p.id.clone());
+                    let kind_str = p.kind.unwrap_or_else(|| "generic".into());
+                    let model_str = p.model.unwrap_or_else(|| "default".into());
+
+                    let mut guard = state.lock().unwrap();
+                    let mut logs = guard
+                        .agents
+                        .get(&p.id)
+                        .map(|existing| existing.logs.clone())
+                        .unwrap_or_default();
+                    let log_line = if msg_str.is_empty() {
+                        format!("[{}] {}", st_str.to_uppercase(), name_str)
+                    } else {
+                        msg_str.clone()
+                    };
+                    logs.push(AgentLogEntry {
+                        ts: ts.clone(),
+                        state: st_str.clone(),
+                        line: log_line.clone(),
+                    });
+                    if logs.len() > 40 {
+                        let excess = logs.len() - 40;
+                        logs.drain(0..excess);
+                    }
+
                     let rec = AgentRecord {
                         id: p.id.clone(),
-                        name: p.name.unwrap_or_else(|| p.id.clone()),
-                        kind: p.kind.unwrap_or_else(|| "generic".into()),
-                        model: p.model.unwrap_or_else(|| "default".into()),
-                        state: p.st.unwrap_or_else(|| "run".into()),
-                        msg: p.msg.unwrap_or_default(),
+                        name: name_str,
+                        kind: kind_str,
+                        model: model_str,
+                        state: st_str,
+                        msg: msg_str,
                         decision: None,
+                        logs,
                     };
                     let pkt = json!({
                         "t": "agent",
@@ -54,9 +84,17 @@ pub fn start_agents_http_server(state: SharedState) {
                         "msg": rec.msg
                     })
                     .to_string();
-                    let mut guard = state.lock().unwrap();
+                    let log_pkt = json!({
+                        "t": "agent_log",
+                        "id": rec.id,
+                        "ts": ts,
+                        "st": rec.state,
+                        "line": log_line
+                    })
+                    .to_string();
                     guard.agents.insert(rec.id.clone(), rec);
                     guard.push_tx(pkt);
+                    guard.push_usb_tx(log_pkt);
                     let _ = req.respond(json_resp(200, "{\"ok\":true}"));
                 } else {
                     let _ = req.respond(json_resp(400, "{\"error\":\"invalid json\"}"));

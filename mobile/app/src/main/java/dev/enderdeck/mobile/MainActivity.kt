@@ -169,6 +169,10 @@ class MainActivity : ComponentActivity() {
 
         val lp = window.attributes
         lp.screenBrightness = if (isDimmed) 0.02f else (settings.brightness / 100f).coerceIn(0.05f, 1.0f)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            lp.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         window.attributes = lp
 
         requestedOrientation = when (settings.rotationLock) {

@@ -10,11 +10,12 @@ mod state;
 mod telemetry;
 mod usb_bridge;
 
+use chrono::Local;
 use permissions::{collect_diagnostics, OsDiagnostics};
 use serde_json::json;
 use state::{
-    new_shared_state, save_config, AgentRecord, CompanionConfig, ConnectionStatus, DeckButton,
-    SharedState, TftSettings,
+    new_shared_state, save_config, AgentLogEntry, AgentRecord, CompanionConfig, ConnectionStatus,
+    DeckButton, MobilePage, SharedState, TftSettings,
 };
 use tauri::{
     menu::{Menu, MenuItem},
@@ -147,6 +148,27 @@ fn sync_all_buttons(state: State<SharedState>) {
 }
 
 #[tauri::command]
+fn save_mobile_pages(state: State<SharedState>, pages: Vec<MobilePage>) {
+    let mut guard = state.lock().unwrap();
+    guard.config.mobile_pages = pages.clone();
+    save_config(&guard.config);
+    let pkts = serial_bridge::build_mobile_deck_packets(&pages);
+    for pkt in pkts {
+        guard.push_usb_tx(pkt);
+    }
+}
+
+#[tauri::command]
+fn sync_mobile_deck(state: State<SharedState>) {
+    let mut guard = state.lock().unwrap();
+    let pages = guard.config.mobile_pages.clone();
+    let pkts = serial_bridge::build_mobile_deck_packets(&pages);
+    for pkt in pkts {
+        guard.push_usb_tx(pkt);
+    }
+}
+
+#[tauri::command]
 fn apply_tft_settings(state: State<SharedState>, tft: TftSettings, save_flash: bool) {
     let mut guard = state.lock().unwrap();
     guard.config.tft = tft.clone();
@@ -179,14 +201,21 @@ fn trigger_touch_calibrate(state: State<SharedState>) {
 
 #[tauri::command]
 fn send_test_agent(state: State<SharedState>, kind: String, name: String) {
+    let ts = Local::now().format("%H:%M:%S").to_string();
+    let msg = "Approve test action from Companion?".to_string();
     let rec = AgentRecord {
         id: "test1".into(),
         name,
         kind,
         model: "Companion Test".into(),
         state: "wait".into(),
-        msg: "Approve test action from Companion?".into(),
+        msg: msg.clone(),
         decision: None,
+        logs: vec![AgentLogEntry {
+            ts: ts.clone(),
+            state: "wait".into(),
+            line: msg.clone(),
+        }],
     };
     let pkt = json!({
         "t": "agent",
@@ -198,9 +227,18 @@ fn send_test_agent(state: State<SharedState>, kind: String, name: String) {
         "msg": rec.msg
     })
     .to_string();
+    let log_pkt = json!({
+        "t": "agent_log",
+        "id": rec.id,
+        "ts": ts,
+        "st": rec.state,
+        "line": msg
+    })
+    .to_string();
     let mut guard = state.lock().unwrap();
     guard.agents.insert(rec.id.clone(), rec);
     guard.push_tx(pkt);
+    guard.push_usb_tx(log_pkt);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -265,6 +303,8 @@ pub fn run() {
             open_external_url,
             update_deck_button,
             sync_all_buttons,
+            save_mobile_pages,
+            sync_mobile_deck,
             apply_tft_settings,
             trigger_touch_calibrate,
             send_test_agent,

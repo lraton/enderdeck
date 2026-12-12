@@ -439,6 +439,232 @@ pub fn set_system_volume(vol: u8, muted: bool) {
     }
 }
 
+#[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
+pub struct MixerChannelInfo {
+    pub id: String,
+    pub name: String,
+    pub kind: String, // "out" | "in" | "app"
+    pub vol: u8,
+    pub muted: bool,
+}
+
+pub fn get_active_mixer_channels() -> Vec<MixerChannelInfo> {
+    let mut channels = Vec::new();
+    if let Some((mv, mm)) = get_system_volume() {
+        channels.push(MixerChannelInfo {
+            id: "master".to_string(),
+            name: "Master".to_string(),
+            kind: "out".to_string(),
+            vol: mv,
+            muted: mm,
+        });
+    }
+    if let Some((mic_v, mic_m)) = get_mic_volume() {
+        channels.push(MixerChannelInfo {
+            id: "mic".to_string(),
+            name: "Mic".to_string(),
+            kind: "in".to_string(),
+            vol: mic_v,
+            muted: mic_m,
+        });
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        for app_ch in get_windows_active_app_sessions() {
+            if channels.len() >= 8 {
+                break;
+            }
+            channels.push(app_ch);
+        }
+    }
+
+    channels
+}
+
+pub fn set_mixer_channel_by_id(id: &str, vol: u8, muted: bool) {
+    let clamped = vol.min(100);
+    if id == "master" {
+        set_system_volume(clamped, muted);
+        return;
+    }
+    if id == "mic" {
+        set_mic_volume(Some(clamped), muted);
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    if let Some(exe_lower) = id.strip_prefix("app:") {
+        set_windows_app_session_volume(exe_lower, clamped, muted);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (id, clamped, muted);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn format_app_display_name(exe_lower: &str) -> String {
+    let stem = exe_lower.strip_suffix(".exe").unwrap_or(exe_lower);
+    let mut chars = stem.chars();
+    let Some(first) = chars.next() else {
+        return "App".to_string();
+    };
+    let mut out = String::new();
+    for ch in first.to_uppercase() {
+        out.push(ch);
+    }
+    out.push_str(chars.as_str());
+    out.chars().take(16).collect()
+}
+
+#[cfg(target_os = "windows")]
+fn get_windows_active_app_sessions() -> Vec<MixerChannelInfo> {
+    use std::collections::HashSet;
+    use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, System};
+    use windows::core::Interface;
+    use windows::Win32::Media::Audio::{
+        eMultimedia, eRender, AudioSessionStateActive, IAudioSessionControl2,
+        IAudioSessionManager2, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
+    };
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED,
+    };
+
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let Ok(enumerator) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else {
+            return Vec::new();
+        };
+        let Ok(device) = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia) else {
+            return Vec::new();
+        };
+        let Ok(mgr) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
+            return Vec::new();
+        };
+        let Ok(session_enum) = mgr.GetSessionEnumerator() else {
+            return Vec::new();
+        };
+        let count = session_enum.GetCount().unwrap_or(0);
+        if count <= 0 {
+            return Vec::new();
+        }
+
+        let sys = System::new_with_specifics(
+            RefreshKind::nothing().with_processes(ProcessRefreshKind::nothing()),
+        );
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut out: Vec<MixerChannelInfo> = Vec::new();
+
+        for i in 0..count {
+            let Ok(ctrl) = session_enum.GetSession(i) else {
+                continue;
+            };
+            let Ok(state) = ctrl.GetState() else {
+                continue;
+            };
+            if state != AudioSessionStateActive {
+                continue;
+            }
+            let Ok(ctrl2) = ctrl.cast::<IAudioSessionControl2>() else {
+                continue;
+            };
+            if ctrl2.IsSystemSoundsSession().is_ok() {
+                continue;
+            }
+            let Ok(pid) = ctrl2.GetProcessId() else {
+                continue;
+            };
+            if pid == 0 {
+                continue;
+            }
+            let Some(proc_info) = sys.process(Pid::from_u32(pid)) else {
+                continue;
+            };
+            let exe_lower = proc_info.name().to_string_lossy().to_lowercase();
+            if exe_lower.is_empty() || !seen.insert(exe_lower.clone()) {
+                continue;
+            }
+            let Ok(vol_iface) = ctrl.cast::<ISimpleAudioVolume>() else {
+                continue;
+            };
+            let scalar = vol_iface.GetMasterVolume().unwrap_or(1.0);
+            let muted = vol_iface.GetMute().map(|b| b.as_bool()).unwrap_or(false);
+            let pct = (scalar * 100.0).round().clamp(0.0, 100.0) as u8;
+            out.push(MixerChannelInfo {
+                id: format!("app:{exe_lower}"),
+                name: format_app_display_name(&exe_lower),
+                kind: "app".to_string(),
+                vol: pct,
+                muted,
+            });
+        }
+        out
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn set_windows_app_session_volume(exe_lower: &str, vol: u8, muted: bool) {
+    use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, System};
+    use windows::core::Interface;
+    use windows::Win32::Media::Audio::{
+        eMultimedia, eRender, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator,
+        ISimpleAudioVolume, MMDeviceEnumerator,
+    };
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED,
+    };
+
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let Ok(enumerator) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else {
+            return;
+        };
+        let Ok(device) = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia) else {
+            return;
+        };
+        let Ok(mgr) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
+            return;
+        };
+        let Ok(session_enum) = mgr.GetSessionEnumerator() else {
+            return;
+        };
+        let count = session_enum.GetCount().unwrap_or(0);
+        if count <= 0 {
+            return;
+        }
+
+        let sys = System::new_with_specifics(
+            RefreshKind::nothing().with_processes(ProcessRefreshKind::nothing()),
+        );
+        let scalar = (vol.min(100) as f32) / 100.0;
+
+        for i in 0..count {
+            let Ok(ctrl) = session_enum.GetSession(i) else {
+                continue;
+            };
+            let Ok(ctrl2) = ctrl.cast::<IAudioSessionControl2>() else {
+                continue;
+            };
+            let Ok(pid) = ctrl2.GetProcessId() else {
+                continue;
+            };
+            if pid == 0 {
+                continue;
+            }
+            let Some(proc_info) = sys.process(Pid::from_u32(pid)) else {
+                continue;
+            };
+            if proc_info.name().to_string_lossy().to_lowercase() != exe_lower {
+                continue;
+            }
+            if let Ok(vol_iface) = ctrl.cast::<ISimpleAudioVolume>() {
+                let _ = vol_iface.SetMasterVolume(scalar, std::ptr::null());
+                let _ = vol_iface.SetMute(muted, std::ptr::null());
+            }
+        }
+    }
+}
+
 pub fn set_mic_volume(vol: Option<u8>, muted: bool) {
     #[cfg(target_os = "windows")]
     {

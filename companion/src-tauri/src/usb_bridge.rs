@@ -1,5 +1,5 @@
-use crate::actions::{set_mic_volume, set_system_volume};
-use crate::serial_bridge::{build_initial_sync_packets, handle_rx_packet, DeviceTransport};
+use crate::actions::{set_mic_volume, set_mixer_channel_by_id, set_system_volume};
+use crate::serial_bridge::{build_mobile_initial_sync_packets, handle_rx_packet, DeviceTransport};
 use crate::state::SharedState;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -345,6 +345,7 @@ fn handle_usb_client(state: &SharedState, mut stream: TcpStream) {
 
                 let mut pending_master: Option<(u8, bool)> = None;
                 let mut pending_mic: Option<(Option<u8>, bool)> = None;
+                let mut pending_dyn_mix: Option<(String, u8, bool)> = None;
 
                 while let Some(nl_pos) = rx_buf.iter().position(|&b| b == b'\n') {
                     let line_bytes: Vec<u8> = rx_buf.drain(..=nl_pos).collect();
@@ -359,6 +360,7 @@ fn handle_usb_client(state: &SharedState, mut stream: TcpStream) {
                                     &mut synced_cfg,
                                     &mut pending_master,
                                     &mut pending_mic,
+                                    &mut pending_dyn_mix,
                                 ) {
                                     verified = true;
                                     last_rx = Instant::now();
@@ -378,6 +380,9 @@ fn handle_usb_client(state: &SharedState, mut stream: TcpStream) {
                     }
                 }
 
+                if let Some((id, vol, muted)) = pending_dyn_mix {
+                    set_mixer_channel_by_id(&id, vol, muted);
+                }
                 if let Some(m) = pending_master {
                     if Some(m) != last_master {
                         set_system_volume(m.0, m.1);
@@ -393,7 +398,7 @@ fn handle_usb_client(state: &SharedState, mut stream: TcpStream) {
 
                 if verified && !synced_initial {
                     synced_initial = true;
-                    let pkts = build_initial_sync_packets(state);
+                    let pkts = build_mobile_initial_sync_packets(state);
                     let mut guard = state.lock().unwrap();
                     guard.usb_tx_queue.extend(pkts);
                 }

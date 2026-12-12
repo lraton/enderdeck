@@ -1,8 +1,9 @@
 use crate::actions::{
-    execute_deck_action, get_mic_volume, get_system_volume, set_mic_volume, set_system_volume,
-    trigger_media,
+    execute_deck_action, get_active_mixer_channels, get_mic_volume, get_system_volume,
+    set_mic_volume, set_system_volume, trigger_media,
 };
-use crate::state::{save_config, SharedState};
+use crate::state::{save_config, AgentLogEntry, MobilePage, SharedState};
+use chrono::Local;
 use serde_json::{json, Value};
 use std::io::{ErrorKind, Read, Write};
 use std::thread;
@@ -169,6 +170,7 @@ fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
 
                 let mut pending_master: Option<(u8, bool)> = None;
                 let mut pending_mic: Option<(Option<u8>, bool)> = None;
+                let mut pending_dyn_mix: Option<(String, u8, bool)> = None;
 
                 while let Some(nl_pos) = rx_buf.iter().position(|&b| b == b'\n') {
                     let line_bytes: Vec<u8> = rx_buf.drain(..=nl_pos).collect();
@@ -183,6 +185,7 @@ fn try_port_session(state: &SharedState, port_name: &str, baud: u32) -> bool {
                                     &mut synced_cfg,
                                     &mut pending_master,
                                     &mut pending_mic,
+                                    &mut pending_dyn_mix,
                                 ) {
                                     verified_enderdeck = true;
                                     last_rx = Instant::now();
@@ -305,6 +308,106 @@ pub(crate) fn build_initial_sync_packets(state: &SharedState) -> Vec<String> {
     pkts
 }
 
+pub(crate) fn build_mobile_deck_packets(pages: &[MobilePage]) -> Vec<String> {
+    let mut pkts: Vec<String> = Vec::new();
+    let page_meta: Vec<Value> = pages
+        .iter()
+        .enumerate()
+        .map(|(idx, p)| {
+            json!({
+                "p": idx,
+                "name": p.name,
+                "cols": p.cols,
+                "rows": p.rows
+            })
+        })
+        .collect();
+    pkts.push(
+        json!({
+            "t": "deck_layout",
+            "pages": page_meta
+        })
+        .to_string(),
+    );
+
+    for (p_idx, page) in pages.iter().enumerate() {
+        for b in &page.buttons {
+            pkts.push(
+                json!({
+                    "t": "btn_set",
+                    "p": p_idx,
+                    "i": b.index,
+                    "id": b.id,
+                    "lbl": b.label,
+                    "col": b.color,
+                    "on": 0
+                })
+                .to_string(),
+            );
+        }
+    }
+    pkts
+}
+
+pub(crate) fn build_mobile_initial_sync_packets(state: &SharedState) -> Vec<String> {
+    let mut pkts: Vec<String> = Vec::new();
+    {
+        let guard = state.lock().unwrap();
+        pkts.extend(build_mobile_deck_packets(&guard.config.mobile_pages));
+        for ag in guard.agents.values() {
+            pkts.push(
+                json!({
+                    "t": "agent",
+                    "id": ag.id,
+                    "name": ag.name,
+                    "kind": ag.kind,
+                    "model": ag.model,
+                    "st": ag.state,
+                    "msg": ag.msg
+                })
+                .to_string(),
+            );
+            for entry in &ag.logs {
+                pkts.push(
+                    json!({
+                        "t": "agent_log",
+                        "id": ag.id,
+                        "ts": entry.ts,
+                        "st": entry.state,
+                        "line": entry.line
+                    })
+                    .to_string(),
+                );
+            }
+        }
+    }
+
+    let chs = get_active_mixer_channels();
+    pkts.push(
+        json!({
+            "t": "mix_list",
+            "chs": chs
+        })
+        .to_string(),
+    );
+
+    if let Some((mv, mm)) = get_system_volume() {
+        let mic_m = get_mic_volume().map(|x| x.1).unwrap_or(false);
+        pkts.push(
+            json!({
+                "t": "vol",
+                "v": mv,
+                "m": if mm { 1 } else { 0 },
+                "mic": if mic_m { 1 } else { 0 },
+                "play": 0
+            })
+            .to_string(),
+        );
+    }
+
+    pkts
+}
+
 pub(crate) fn handle_rx_packet(
     state: &SharedState,
     transport: DeviceTransport<'_>,
@@ -312,6 +415,7 @@ pub(crate) fn handle_rx_packet(
     synced_cfg: &mut bool,
     pending_master: &mut Option<(u8, bool)>,
     pending_mic: &mut Option<(Option<u8>, bool)>,
+    pending_dyn_mix: &mut Option<(String, u8, bool)>,
 ) -> bool {
     let t = v.get("t").and_then(|x| x.as_str()).unwrap_or("");
     let recognized = matches!(
@@ -395,14 +499,28 @@ pub(crate) fn handle_rx_packet(
         "btn" => {
             let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("");
             let ev = v.get("ev").and_then(|x| x.as_str()).unwrap_or("click");
+            let is_android = matches!(transport, DeviceTransport::AndroidUsb);
             let action = {
                 let guard = state.lock().unwrap();
-                guard
-                    .config
-                    .buttons
-                    .iter()
-                    .find(|b| b.id == id)
-                    .map(|b| (b.action_type.clone(), b.action_value.clone()))
+                let mobile_hit = if is_android {
+                    guard
+                        .config
+                        .mobile_pages
+                        .iter()
+                        .flat_map(|p| p.buttons.iter())
+                        .find(|b| b.id == id)
+                        .map(|b| (b.action_type.clone(), b.action_value.clone()))
+                } else {
+                    None
+                };
+                mobile_hit.or_else(|| {
+                    guard
+                        .config
+                        .buttons
+                        .iter()
+                        .find(|b| b.id == id)
+                        .map(|b| (b.action_type.clone(), b.action_value.clone()))
+                })
             };
             if let Some((at, av)) = action {
                 execute_deck_action(&at, &av, ev);
@@ -424,7 +542,9 @@ pub(crate) fn handle_rx_packet(
             let ch = v.get("ch").and_then(|x| x.as_u64()).unwrap_or(0);
             let vol = v.get("v").and_then(|x| x.as_u64()).unwrap_or(50) as u8;
             let muted = v.get("m").and_then(|x| x.as_u64()).unwrap_or(0) != 0;
-            if ch == 0 {
+            if let Some(id) = v.get("id").and_then(|x| x.as_str()) {
+                *pending_dyn_mix = Some((id.to_string(), vol, muted));
+            } else if ch == 0 {
                 *pending_master = Some((vol, muted));
             } else if ch == 1 {
                 *pending_mic = Some((Some(vol), muted));
@@ -440,10 +560,35 @@ pub(crate) fn handle_rx_packet(
         "agent_resp" => {
             let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("");
             let act = v.get("act").and_then(|x| x.as_str()).unwrap_or("deny");
+            let ts = Local::now().format("%H:%M:%S").to_string();
             let mut guard = state.lock().unwrap();
+            let mut log_pkt: Option<String> = None;
             if let Some(ag) = guard.agents.get_mut(id) {
                 ag.decision = Some(act.to_string());
                 ag.state = if act == "confirm" { "run" } else { "idle" }.to_string();
+                let line = format!("> [USER] {act}");
+                ag.logs.push(AgentLogEntry {
+                    ts: ts.clone(),
+                    state: ag.state.clone(),
+                    line: line.clone(),
+                });
+                if ag.logs.len() > 40 {
+                    let excess = ag.logs.len() - 40;
+                    ag.logs.drain(0..excess);
+                }
+                log_pkt = Some(
+                    json!({
+                        "t": "agent_log",
+                        "id": id,
+                        "ts": ts,
+                        "st": ag.state,
+                        "line": line
+                    })
+                    .to_string(),
+                );
+            }
+            if let Some(pkt) = log_pkt {
+                guard.push_usb_tx(pkt);
             }
             true
         }

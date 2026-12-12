@@ -8,6 +8,13 @@ export interface DeckButton {
   action_value: string;
 }
 
+export interface MobilePage {
+  name: string;
+  cols: number;
+  rows: number;
+  buttons: DeckButton[];
+}
+
 export interface TftSettings {
   bright: number;
   led_en: boolean;
@@ -32,6 +39,7 @@ export interface CompanionConfig {
   device_notifications: boolean;
   tft: TftSettings;
   buttons: DeckButton[];
+  mobile_pages?: MobilePage[];
 }
 
 export interface ConnectionStatus {

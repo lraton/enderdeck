@@ -9,6 +9,7 @@ import {
   DetectedAgentHook,
   HookActionSummary,
   InstalledApp,
+  MobilePage,
   OsDiagnostics,
   TftSettings,
   UpdateCheckResult,
@@ -55,6 +56,38 @@ const DEFAULT_CFG: CompanionConfig = {
     { page: 1, index: 5, id: "mic_mute", label: "Mic Mute", color: 0xef4444, action_type: "media", action_value: "mic_mute" },
     { page: 1, index: 6, id: "screenshot", label: "Snip", color: 0xf59e0b, action_type: "none", action_value: "" },
     { page: 1, index: 7, id: "lock_pc", label: "Lock PC", color: 0x64748b, action_type: "none", action_value: "" },
+  ],
+  mobile_pages: [
+    {
+      name: "Apps",
+      cols: 4,
+      rows: 2,
+      buttons: [
+        { page: 0, index: 0, id: "browser", label: "Browser", color: 0x38bdf8, action_type: "url", action_value: "https://google.com" },
+        { page: 0, index: 1, id: "terminal", label: "Terminal", color: 0x3fd975, action_type: "app", action_value: "terminal" },
+        { page: 0, index: 2, id: "files", label: "Files", color: 0xf59e0b, action_type: "app", action_value: "files" },
+        { page: 0, index: 3, id: "editor", label: "Editor", color: 0xa78bfa, action_type: "app", action_value: "code" },
+        { page: 0, index: 4, id: "mail", label: "Mail", color: 0x38bdf8, action_type: "url", action_value: "mailto:" },
+        { page: 0, index: 5, id: "music", label: "Music", color: 0xef4444, action_type: "media", action_value: "play" },
+        { page: 0, index: 6, id: "calc", label: "Calc", color: 0xf59e0b, action_type: "app", action_value: "calc" },
+        { page: 0, index: 7, id: "settings", label: "Settings", color: 0x94a3b8, action_type: "none", action_value: "" },
+      ],
+    },
+    {
+      name: "Dev & Media",
+      cols: 4,
+      rows: 2,
+      buttons: [
+        { page: 1, index: 0, id: "git_sync", label: "Git Sync", color: 0xf59e0b, action_type: "shell", action_value: "git status" },
+        { page: 1, index: 1, id: "docker", label: "Docker", color: 0x38bdf8, action_type: "shell", action_value: "docker ps" },
+        { page: 1, index: 2, id: "build", label: "Build", color: 0x3fd975, action_type: "none", action_value: "" },
+        { page: 1, index: 3, id: "tests", label: "Run Tests", color: 0xa78bfa, action_type: "none", action_value: "" },
+        { page: 1, index: 4, id: "obs_rec", label: "OBS Rec", color: 0xef4444, action_type: "none", action_value: "" },
+        { page: 1, index: 5, id: "mic_mute", label: "Mic Mute", color: 0xef4444, action_type: "media", action_value: "mic_mute" },
+        { page: 1, index: 6, id: "screenshot", label: "Snip", color: 0xf59e0b, action_type: "none", action_value: "" },
+        { page: 1, index: 7, id: "lock_pc", label: "Lock PC", color: 0x64748b, action_type: "none", action_value: "" },
+      ],
+    },
   ],
 };
 
@@ -117,6 +150,16 @@ export async function apiUpdateButton(btn: DeckButton): Promise<void> {
 export async function apiSyncAllButtons(): Promise<void> {
   if (!isTauri()) return;
   return invoke("sync_all_buttons");
+}
+
+export async function apiSaveMobilePages(pages: MobilePage[]): Promise<void> {
+  if (!isTauri()) return;
+  return invoke("save_mobile_pages", { pages });
+}
+
+export async function apiSyncMobileDeck(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke("sync_mobile_deck");
 }
 
 export async function apiApplyTft(tft: TftSettings, saveFlash: boolean): Promise<void> {

@@ -3,6 +3,8 @@ pub struct NowPlaying {
     pub title: String,
     pub artist: String,
     pub pct: u8,
+    pub pos_ms: u64,
+    pub dur_ms: u64,
     pub playing: bool,
 }
 
@@ -54,22 +56,6 @@ pub fn get_now_playing() -> Option<NowPlaying> {
             artist = "Windows Media".to_string();
         }
 
-        let pct = session
-            .GetTimelineProperties()
-            .ok()
-            .and_then(|tl| {
-                let start = tl.StartTime().ok()?.Duration;
-                let end = tl.EndTime().ok()?.Duration;
-                let pos = tl.Position().ok()?.Duration;
-                if end > start {
-                    let p = ((pos.saturating_sub(start)) * 100) / (end - start);
-                    Some(p.clamp(0, 100) as u8)
-                } else {
-                    Some(0)
-                }
-            })
-            .unwrap_or(0);
-
         let playing = session
             .GetPlaybackInfo()
             .ok()
@@ -77,10 +63,48 @@ pub fn get_now_playing() -> Option<NowPlaying> {
             .map(|st| st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
             .unwrap_or(false);
 
+        let (pct, pos_ms, dur_ms) = session
+            .GetTimelineProperties()
+            .ok()
+            .and_then(|tl| {
+                let start = tl.StartTime().ok()?.Duration;
+                let end = tl.EndTime().ok()?.Duration;
+                let pos = tl.Position().ok()?.Duration;
+                let updated = tl.LastUpdatedTime().ok().map(|dt| dt.UniversalTime).unwrap_or(0);
+
+                let live_pos = if playing && updated > 0 {
+                    const EPOCH_DIFF_100NS: i64 = 116_444_736_000_000_000;
+                    let dur = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default();
+                    let now_100ns = EPOCH_DIFF_100NS
+                        + (dur.as_secs() as i64) * 10_000_000
+                        + (dur.subsec_nanos() as i64) / 100;
+                    let elapsed_100ns = (now_100ns - updated).max(0);
+                    (pos + elapsed_100ns).clamp(start, end.max(start))
+                } else {
+                    pos.clamp(start, end.max(start))
+                };
+
+                let dur_100ns = (end - start).max(0);
+                let rel_100ns = (live_pos - start).max(0);
+                let dur_ms = (dur_100ns / 10_000) as u64;
+                let pos_ms = (rel_100ns / 10_000) as u64;
+                let p = if dur_100ns > 0 {
+                    ((rel_100ns * 100) / dur_100ns).clamp(0, 100) as u8
+                } else {
+                    0
+                };
+                Some((p, pos_ms, dur_ms))
+            })
+            .unwrap_or((0, 0, 0));
+
         Some(NowPlaying {
             title,
             artist,
             pct,
+            pos_ms,
+            dur_ms,
             playing,
         })
     }
@@ -137,6 +161,8 @@ return ""
         }
         let pos: f64 = parts.get(3).and_then(|v| v.trim().parse().ok()).unwrap_or(0.0);
         let dur: f64 = parts.get(4).and_then(|v| v.trim().parse().ok()).unwrap_or(0.0);
+        let pos_ms = (pos.max(0.0) * 1000.0).round() as u64;
+        let dur_ms = (dur.max(0.0) * 1000.0).round() as u64;
         let pct = if dur > 0.0 {
             ((pos / dur) * 100.0).round().clamp(0.0, 100.0) as u8
         } else {
@@ -146,6 +172,8 @@ return ""
             title,
             artist,
             pct,
+            pos_ms,
+            dur_ms,
             playing,
         })
     }

@@ -14,6 +14,7 @@ pub fn start_telemetry_worker(state: SharedState) {
         let mut last_track_pkt = String::new();
         let mut last_vol_pkt = String::new();
         let mut last_mic_pkt = String::new();
+        let mut last_mix_list_pkt = String::new();
         let mut track_tick: u32 = 0;
 
         loop {
@@ -59,6 +60,8 @@ pub fn start_telemetry_worker(state: SharedState) {
                     "title": np.title,
                     "artist": np.artist,
                     "pct": np.pct,
+                    "pos_ms": np.pos_ms,
+                    "dur_ms": np.dur_ms,
                     "play": if np.playing { 1 } else { 0 }
                 })
                 .to_string()
@@ -68,19 +71,21 @@ pub fn start_telemetry_worker(state: SharedState) {
                     "title": "No Track Playing",
                     "artist": "EnderDeck Media",
                     "pct": 0,
+                    "pos_ms": 0,
+                    "dur_ms": 0,
                     "play": 0
                 })
                 .to_string()
             };
             track_tick = track_tick.wrapping_add(1);
 
-            let (connected, skip_audio) = {
+            let (connected, usb_connected, skip_audio) = {
                 let guard = state.lock().unwrap();
                 let skip = guard
                     .last_tft_audio_rx
                     .map(|t| t.elapsed() < Duration::from_millis(1500))
                     .unwrap_or(false);
-                (guard.any_connected(), skip)
+                (guard.any_connected(), guard.status.usb_connected, skip)
             };
 
             let (vol_pkt_opt, mic_pkt_opt) = if connected && !skip_audio {
@@ -109,6 +114,19 @@ pub fn start_telemetry_worker(state: SharedState) {
                 (v_pkt, m_pkt)
             } else {
                 (None, None)
+            };
+
+            let mix_list_pkt_opt = if usb_connected && !skip_audio {
+                let chs = crate::actions::get_active_mixer_channels();
+                Some(
+                    json!({
+                        "t": "mix_list",
+                        "chs": chs
+                    })
+                    .to_string(),
+                )
+            } else {
+                None
             };
 
             let mut guard = state.lock().unwrap();
@@ -149,10 +167,17 @@ pub fn start_telemetry_worker(state: SharedState) {
                         guard.push_tx(mp);
                     }
                 }
+                if let Some(mlp) = mix_list_pkt_opt {
+                    if mlp != last_mix_list_pkt {
+                        last_mix_list_pkt = mlp.clone();
+                        guard.push_usb_tx(mlp);
+                    }
+                }
             } else {
                 last_track_pkt.clear();
                 last_vol_pkt.clear();
                 last_mic_pkt.clear();
+                last_mix_list_pkt.clear();
             }
         }
     });

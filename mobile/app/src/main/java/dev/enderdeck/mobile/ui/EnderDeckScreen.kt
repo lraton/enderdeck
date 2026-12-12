@@ -1,5 +1,7 @@
 package dev.enderdeck.mobile.ui
 
+import android.os.Build
+import android.view.RoundedCorner
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,8 +80,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,18 +92,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.enderdeck.mobile.BuildConfig
 import dev.enderdeck.mobile.model.AgentInfo
+import dev.enderdeck.mobile.model.AgentLogLine
 import dev.enderdeck.mobile.model.DeckButton
+import dev.enderdeck.mobile.model.DeckPage
 import dev.enderdeck.mobile.model.DeckUiState
+import dev.enderdeck.mobile.model.MixerChannel
 import dev.enderdeck.mobile.model.MobileSettings
 import dev.enderdeck.mobile.model.RotationLockMode
 import dev.enderdeck.mobile.model.VolumeKeysMode
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 enum class MobileTab(val index: Int, val label: String, val icon: ImageVector) {
     DECK(0, "Deck", Icons.Rounded.GridView),
@@ -111,6 +126,34 @@ enum class MobileTab(val index: Int, val label: String, val icon: ImageVector) {
 }
 
 @Composable
+private fun rememberDisplayAdaptation(uiStyle: Int): Pair<Dp, Dp> {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val cornerDp = remember(view, density) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val insets = view.rootWindowInsets
+            val radii = listOf(
+                RoundedCorner.POSITION_TOP_LEFT,
+                RoundedCorner.POSITION_TOP_RIGHT,
+                RoundedCorner.POSITION_BOTTOM_LEFT,
+                RoundedCorner.POSITION_BOTTOM_RIGHT
+            ).mapNotNull { pos -> insets?.getRoundedCorner(pos)?.radius }
+            val maxPx = radii.maxOrNull() ?: 0
+            if (maxPx > 0) with(density) { maxPx.toDp() } else 16.dp
+        } else {
+            16.dp
+        }
+    }
+    val outerPad = (cornerDp * 0.25f).coerceIn(4.dp, 14.dp)
+    val baseCardRadius = cardCornerRadius(uiStyle)
+    val adaptedCardRadius = when (uiStyle) {
+        0 -> (cornerDp * 0.55f).coerceIn(12.dp, 24.dp)
+        else -> baseCardRadius
+    }
+    return outerPad to adaptedCardRadius
+}
+
+@Composable
 fun EnderDeckRoot(
     uiState: DeckUiState,
     settings: MobileSettings,
@@ -118,7 +161,7 @@ fun EnderDeckRoot(
     onWakeFromDim: () -> Unit,
     onToggleManualDim: () -> Unit,
     onButtonClick: (DeckButton, String) -> Unit,
-    onMixerChange: (Int, Int, Boolean) -> Unit,
+    onMixerChange: (MixerChannel, Int, Boolean) -> Unit,
     onMediaCmd: (String) -> Unit,
     onAgentRespond: (String, Boolean) -> Unit,
     onUpdateSettings: ((MobileSettings) -> MobileSettings) -> Unit,
@@ -128,22 +171,43 @@ fun EnderDeckRoot(
     var activeTab by remember(settings.startupTab) {
         mutableStateOf(MobileTab.fromIndex(settings.startupTab))
     }
-    var deckPage by remember { mutableIntStateOf(0) }
+    var showBadApple by remember { mutableStateOf(false) }
+    var secretTapCount by remember { mutableIntStateOf(0) }
+    var secretLastTapMs by remember { mutableLongStateOf(0L) }
+    val onSecretTap = {
+        val now = System.currentTimeMillis()
+        if (now - secretLastTapMs > 3000L) {
+            secretTapCount = 1
+        } else {
+            secretTapCount++
+        }
+        secretLastTapMs = now
+        if (secretTapCount >= 7) {
+            secretTapCount = 0
+            showBadApple = true
+        }
+    }
+
+    val pagerState = rememberPagerState(pageCount = { uiState.pages.size.coerceAtLeast(1) })
+    val (outerPad, adaptedRadius) = rememberDisplayAdaptation(settings.uiStyle)
     val pendingApprovals = uiState.agents.count { it.state == "wait" }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .displayCutoutPadding()
+            .padding(outerPad)
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
             // Left Landscape Navigation Rail
             Surface(
                 color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(adaptedRadius),
                 modifier = Modifier
                     .width(86.dp)
                     .fillMaxHeight()
-                    .border(1.dp, DeckPalette.Border)
+                    .border(1.dp, DeckPalette.Border, RoundedCornerShape(adaptedRadius))
             ) {
                 Column(
                     modifier = Modifier
@@ -158,7 +222,10 @@ fun EnderDeckRoot(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(bottom = 4.dp)
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onSecretTap() }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -247,9 +314,15 @@ fun EnderDeckRoot(
                     .fillMaxHeight()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
+                val activePageName = if (activeTab == MobileTab.DECK) {
+                    uiState.pages.getOrNull(pagerState.currentPage)?.name
+                } else {
+                    null
+                }
                 TopStatusStrip(
                     uiState = uiState,
                     pendingApprovals = pendingApprovals,
+                    activePageName = activePageName,
                     onJumpAgents = { activeTab = MobileTab.AGENTS },
                     onReconnect = onReconnect
                 )
@@ -303,33 +376,38 @@ fun EnderDeckRoot(
                     when (activeTab) {
                         MobileTab.DECK -> DeckGridScreen(
                             uiState = uiState,
-                            settings = settings,
-                            page = deckPage,
-                            onSelectPage = { deckPage = it },
+                            radius = adaptedRadius,
+                            pagerState = pagerState,
                             onButtonClick = onButtonClick,
                             onOpenSetup = { activeTab = MobileTab.SETTINGS }
                         )
-                        MobileTab.TELEM -> TelemetryScreen(uiState = uiState, settings = settings)
+                        MobileTab.TELEM -> TelemetryScreen(uiState = uiState, radius = adaptedRadius)
                         MobileTab.AUDIO -> AudioMediaScreen(
                             uiState = uiState,
-                            settings = settings,
+                            radius = adaptedRadius,
                             onMixerChange = onMixerChange,
                             onMediaCmd = onMediaCmd
                         )
                         MobileTab.AGENTS -> AgentsScreen(
                             uiState = uiState,
-                            settings = settings,
+                            radius = adaptedRadius,
                             onAgentRespond = onAgentRespond
                         )
                         MobileTab.SETTINGS -> SettingsScreen(
                             uiState = uiState,
                             settings = settings,
+                            radius = adaptedRadius,
                             onUpdateSettings = onUpdateSettings,
-                            onReconnect = onReconnect
+                            onReconnect = onReconnect,
+                            onTriggerEasterEgg = onSecretTap
                         )
                     }
                 }
             }
+        }
+
+        if (showBadApple) {
+            BadAppleEasterEggOverlay(onClose = { showBadApple = false })
         }
 
         // Auto-dim / Sleep overlay
@@ -363,6 +441,7 @@ fun EnderDeckRoot(
 private fun TopStatusStrip(
     uiState: DeckUiState,
     pendingApprovals: Int,
+    activePageName: String?,
     onJumpAgents: () -> Unit,
     onReconnect: () -> Unit
 ) {
@@ -403,6 +482,16 @@ private fun TopStatusStrip(
                         color = if (uiState.pcConnected) DeckPalette.Accent else DeckPalette.Amber
                     )
                 }
+            }
+
+            if (activePageName != null) {
+                Text(
+                    text = activePageName.uppercase(),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DeckPalette.Cyan,
+                    fontFamily = FontFamily.Monospace
+                )
             }
 
             if (pendingApprovals > 0) {
@@ -461,14 +550,12 @@ private fun TopStatusStrip(
 @Composable
 private fun DeckGridScreen(
     uiState: DeckUiState,
-    settings: MobileSettings,
-    page: Int,
-    onSelectPage: (Int) -> Unit,
+    radius: Dp,
+    pagerState: androidx.compose.foundation.pager.PagerState,
     onButtonClick: (DeckButton, String) -> Unit,
     onOpenSetup: () -> Unit
 ) {
-    val radius = cardCornerRadius(settings.uiStyle)
-    val pageButtons = uiState.buttons.filter { it.page == page }.sortedBy { it.index }
+    val pages = uiState.pages.ifEmpty { listOf(DeckPage(0, "Apps", 4, 2)) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (!uiState.pcConnected) {
@@ -504,99 +591,104 @@ private fun DeckGridScreen(
             }
         }
 
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            for (rowIdx in 0..1) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    for (colIdx in 0..3) {
-                        val btn = pageButtons.getOrNull(rowIdx * 4 + colIdx)
-                        if (btn != null) {
-                            val accent = Color((0xFF000000L or (btn.color and 0xFFFFFFL)))
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(radius),
-                                border = BorderStroke(
-                                    width = if (btn.activeToggle) 2.dp else 1.dp,
-                                    color = if (btn.activeToggle) accent else accent.copy(alpha = 0.45f)
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(radius))
-                                    .combinedClickable(
-                                        onClick = { onButtonClick(btn, "click") },
-                                        onLongClick = { onButtonClick(btn, "long") }
-                                    )
-                            ) {
-                                Column(
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) { pageIdx ->
+            val pageDef = pages.getOrNull(pageIdx) ?: DeckPage(pageIdx, "Page ${pageIdx + 1}", 4, 2)
+            val cols = pageDef.cols.coerceIn(3, 6)
+            val rows = pageDef.rows.coerceIn(2, 4)
+            val pageButtons = uiState.buttons.filter { it.page == pageDef.index }.sortedBy { it.index }
+
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for (rowIdx in 0 until rows) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        for (colIdx in 0 until cols) {
+                            val btn = pageButtons.firstOrNull { it.index == rowIdx * cols + colIdx }
+                                ?: pageButtons.getOrNull(rowIdx * cols + colIdx)
+                            if (btn != null) {
+                                val accent = Color((0xFF000000L or (btn.color and 0xFFFFFFL)))
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(radius),
+                                    border = BorderStroke(
+                                        width = if (btn.activeToggle) 2.dp else 1.dp,
+                                        color = if (btn.activeToggle) accent else accent.copy(alpha = 0.45f)
+                                    ),
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(10.dp),
-                                    verticalArrangement = Arrangement.Center,
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(radius))
+                                        .combinedClickable(
+                                            onClick = { onButtonClick(btn, "click") },
+                                            onLongClick = { onButtonClick(btn, "long") }
+                                        )
                                 ) {
-                                    Box(
+                                    Column(
                                         modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(accent.copy(alpha = 0.16f)),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxSize()
+                                            .padding(if (cols >= 5 || rows >= 3) 6.dp else 10.dp),
+                                        verticalArrangement = Arrangement.Center,
+                                        horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Icon(
-                                            imageVector = deckIconForId(btn.id),
-                                            contentDescription = btn.label,
-                                            tint = accent,
-                                            modifier = Modifier.size(24.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(if (cols >= 5 || rows >= 3) 30.dp else 38.dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(accent.copy(alpha = 0.16f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = deckIconForId(btn.id),
+                                                contentDescription = btn.label,
+                                                tint = accent,
+                                                modifier = Modifier.size(if (cols >= 5 || rows >= 3) 18.dp else 22.dp)
+                                            )
+                                        }
+                                        Spacer(Modifier.height(5.dp))
+                                        Text(
+                                            text = btn.label,
+                                            fontSize = if (cols >= 5 || rows >= 3) 11.sp else 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = DeckPalette.TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = btn.label,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = DeckPalette.TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
                                 }
+                            } else {
+                                Spacer(Modifier.weight(1f))
                             }
-                        } else {
-                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf(0 to "Page 1 · Apps", 1 to "Page 2 · Dev & Media").forEach { (idx, title) ->
-                val sel = page == idx
-                Surface(
-                    onClick = { onSelectPage(idx) },
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (sel) DeckPalette.Accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, if (sel) DeckPalette.Accent else DeckPalette.Border),
-                    modifier = Modifier.padding(horizontal = 5.dp)
-                ) {
-                    Text(
-                        text = title,
-                        fontSize = 11.sp,
-                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                        color = if (sel) DeckPalette.Accent else DeckPalette.TextMuted,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+        if (pages.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(pages.size) { idx ->
+                    val sel = pagerState.currentPage == idx
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .size(width = if (sel) 18.dp else 6.dp, height = 6.dp)
+                            .clip(CircleShape)
+                            .background(if (sel) DeckPalette.Accent else DeckPalette.Border)
                     )
                 }
             }
@@ -605,8 +697,7 @@ private fun DeckGridScreen(
 }
 
 @Composable
-private fun TelemetryScreen(uiState: DeckUiState, settings: MobileSettings) {
-    val radius = cardCornerRadius(settings.uiStyle)
+private fun TelemetryScreen(uiState: DeckUiState, radius: Dp) {
     val sys = uiState.sys
 
     Row(
@@ -729,17 +820,34 @@ private fun InfoRow(label: String, value: String) {
 @Composable
 private fun AudioMediaScreen(
     uiState: DeckUiState,
-    settings: MobileSettings,
-    onMixerChange: (Int, Int, Boolean) -> Unit,
+    radius: Dp,
+    onMixerChange: (MixerChannel, Int, Boolean) -> Unit,
     onMediaCmd: (String) -> Unit
 ) {
-    val radius = cardCornerRadius(settings.uiStyle)
+    var livePosMs by remember(uiState.track.posMs, uiState.track.updatedAtMs) {
+        mutableLongStateOf(uiState.track.posMs)
+    }
+    LaunchedEffect(uiState.track.playing, uiState.track.posMs, uiState.track.durMs, uiState.track.updatedAtMs) {
+        livePosMs = uiState.track.posMs
+        if (uiState.track.playing && uiState.track.durMs > 0L) {
+            while (isActive) {
+                delay(250L)
+                val elapsed = (System.currentTimeMillis() - uiState.track.updatedAtMs).coerceAtLeast(0L)
+                livePosMs = (uiState.track.posMs + elapsed).coerceAtMost(uiState.track.durMs)
+            }
+        }
+    }
+    val progressFrac = if (uiState.track.durMs > 0L) {
+        (livePosMs.toFloat() / uiState.track.durMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        (uiState.track.pct / 100f).coerceIn(0f, 1f)
+    }
 
     Row(
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 4-Channel Mixer
+        // Dynamic PC Mixer (only connected/active channels)
         Surface(
             color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(radius),
@@ -751,50 +859,74 @@ private fun AudioMediaScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.SpaceEvenly
+                    .padding(12.dp)
             ) {
-                Text("4-Channel PC Mixer", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = DeckPalette.TextPrimary)
-                uiState.mixer.forEach { ch ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                Text(
+                    "Active PC Mixer (${uiState.mixer.size})",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DeckPalette.TextPrimary
+                )
+                Spacer(Modifier.height(6.dp))
+                if (uiState.mixer.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            text = ch.name,
+                            text = "No active audio channels detected on PC",
                             fontSize = 12.sp,
-                            color = DeckPalette.TextPrimary,
-                            modifier = Modifier.width(64.dp)
+                            color = DeckPalette.TextMuted
                         )
-                        Slider(
-                            value = ch.vol.toFloat(),
-                            onValueChange = { onMixerChange(ch.ch, it.toInt(), ch.muted) },
-                            valueRange = 0f..100f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = DeckPalette.Accent,
-                                activeTrackColor = if (ch.muted) DeckPalette.Red else DeckPalette.Accent
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "${ch.vol}%",
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = DeckPalette.TextMuted,
-                            modifier = Modifier.width(38.dp)
-                        )
-                        IconButton(onClick = { onMixerChange(ch.ch, ch.vol, !ch.muted) }) {
-                            val icon = when {
-                                ch.ch == 1 && ch.muted -> Icons.Rounded.MicOff
-                                ch.ch == 1 -> Icons.Rounded.Mic
-                                ch.muted -> Icons.Rounded.VolumeOff
-                                else -> Icons.Rounded.VolumeUp
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(uiState.mixer, key = { it.id }) { ch ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = ch.name,
+                                    fontSize = 12.sp,
+                                    color = DeckPalette.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.width(74.dp)
+                                )
+                                Slider(
+                                    value = ch.vol.toFloat(),
+                                    onValueChange = { onMixerChange(ch, it.toInt(), ch.muted) },
+                                    valueRange = 0f..100f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = DeckPalette.Accent,
+                                        activeTrackColor = if (ch.muted) DeckPalette.Red else DeckPalette.Accent
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "${ch.vol}%",
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = DeckPalette.TextMuted,
+                                    modifier = Modifier.width(38.dp)
+                                )
+                                IconButton(onClick = { onMixerChange(ch, ch.vol, !ch.muted) }) {
+                                    val icon = when {
+                                        ch.kind == "in" && ch.muted -> Icons.Rounded.MicOff
+                                        ch.kind == "in" -> Icons.Rounded.Mic
+                                        ch.kind == "app" && ch.muted -> Icons.Rounded.VolumeOff
+                                        ch.kind == "app" -> Icons.Rounded.MusicNote
+                                        ch.muted -> Icons.Rounded.VolumeOff
+                                        else -> Icons.Rounded.VolumeUp
+                                    }
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = "Mute ${ch.name}",
+                                        tint = if (ch.muted) DeckPalette.Red else DeckPalette.Accent
+                                    )
+                                }
                             }
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = "Mute ${ch.name}",
-                                tint = if (ch.muted) DeckPalette.Red else DeckPalette.Accent
-                            )
                         }
                     }
                 }
@@ -838,15 +970,37 @@ private fun AudioMediaScreen(
                     )
                 }
 
-                LinearProgressIndicator(
-                    progress = { uiState.track.pct / 100f },
-                    color = DeckPalette.Cyan,
-                    trackColor = DeckPalette.Border,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LinearProgressIndicator(
+                        progress = { progressFrac },
+                        color = DeckPalette.Cyan,
+                        trackColor = DeckPalette.Border,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                    )
+                    if (uiState.track.durMs > 0L) {
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = formatDurationMs(livePosMs),
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = DeckPalette.TextMuted
+                            )
+                            Text(
+                                text = formatDurationMs(uiState.track.durMs),
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = DeckPalette.TextMuted
+                            )
+                        }
+                    }
+                }
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -874,100 +1028,152 @@ private fun AudioMediaScreen(
     }
 }
 
+private fun formatDurationMs(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val mins = totalSec / 60L
+    val secs = totalSec % 60L
+    return "%d:%02d".format(mins, secs)
+}
+
 @Composable
 private fun AgentsScreen(
     uiState: DeckUiState,
-    settings: MobileSettings,
+    radius: Dp,
     onAgentRespond: (String, Boolean) -> Unit
 ) {
-    val radius = cardCornerRadius(settings.uiStyle)
+    val termBg = Color(0xFF080C10)
+    val termHeader = Color(0xFF10161D)
 
     Row(
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Active AI Agents
+        // Terminal-style AI Agents Console
         Surface(
-            color = MaterialTheme.colorScheme.surface,
+            color = termBg,
             shape = RoundedCornerShape(radius),
             border = BorderStroke(1.dp, DeckPalette.Border),
             modifier = Modifier
-                .weight(1.3f)
+                .weight(1.35f)
                 .fillMaxHeight()
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                Text(
-                    text = "AI Agents (${uiState.agents.size})",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DeckPalette.TextPrimary
-                )
-                Spacer(Modifier.height(8.dp))
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(termHeader)
+                        .border(1.dp, DeckPalette.Border)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "● ● ●  enderdeck@agents:~",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DeckPalette.Accent
+                    )
+                    Text(
+                        text = "active=${uiState.agents.size}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        color = DeckPalette.TextMuted
+                    )
+                }
+
                 if (uiState.agents.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
                         Text(
-                            text = "No active AI agents yet. Enable hooks in EnderDeck Companion.",
+                            text = "$ tail -f /var/log/enderdeck/agents.log\n[IDLE] waiting for agent hooks...",
+                            fontFamily = FontFamily.Monospace,
                             fontSize = 12.sp,
                             color = DeckPalette.TextMuted
                         )
                     }
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         items(uiState.agents, key = { it.id }) { ag ->
-                            AgentCard(ag = ag, radius = radius, onAgentRespond = onAgentRespond)
+                            val logs = uiState.agentLogs.filter { it.agentId == ag.id }.takeLast(4)
+                            AgentTerminalCard(ag = ag, logs = logs, onAgentRespond = onAgentRespond)
                         }
                     }
                 }
             }
         }
 
-        // Recent PC Notifications
+        // Monospace PC Notifications Tail
         Surface(
-            color = MaterialTheme.colorScheme.surface,
+            color = termBg,
             shape = RoundedCornerShape(radius),
             border = BorderStroke(1.dp, DeckPalette.Border),
             modifier = Modifier
-                .weight(0.8f)
+                .weight(0.75f)
                 .fillMaxHeight()
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                Text(
-                    text = "PC Notifications",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DeckPalette.TextPrimary
-                )
-                Spacer(Modifier.height(8.dp))
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(termHeader)
+                        .border(1.dp, DeckPalette.Border)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "tail -f notify.log",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DeckPalette.Cyan
+                    )
+                }
+
                 if (uiState.notifications.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("No notifications yet", fontSize = 12.sp, color = DeckPalette.TextMuted)
+                    Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "[empty]",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = DeckPalette.TextMuted
+                        )
                     }
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         items(uiState.notifications) { item ->
-                            Surface(
-                                color = DeckPalette.SurfaceElevated,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, DeckPalette.Border, RoundedCornerShape(6.dp))
+                                    .padding(8.dp)
                             ) {
-                                Column(modifier = Modifier.padding(8.dp)) {
+                                Text(
+                                    text = "[${item.app}] ${item.title}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = DeckPalette.Cyan,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (item.body.isNotEmpty()) {
                                     Text(
-                                        text = "${item.app} · ${item.title}",
+                                        text = "> ${item.body}",
+                                        fontFamily = FontFamily.Monospace,
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = DeckPalette.Cyan,
-                                        maxLines = 1,
+                                        color = DeckPalette.TextMuted,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (item.body.isNotEmpty()) {
-                                        Text(
-                                            text = item.body,
-                                            fontSize = 11.sp,
-                                            color = DeckPalette.TextMuted,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -979,70 +1185,113 @@ private fun AgentsScreen(
 }
 
 @Composable
-private fun AgentCard(
+private fun AgentTerminalCard(
     ag: AgentInfo,
-    radius: androidx.compose.ui.unit.Dp,
+    logs: List<AgentLogLine>,
     onAgentRespond: (String, Boolean) -> Unit
 ) {
     val waiting = ag.state == "wait"
-    val borderCol = when (ag.state) {
+    val tagColor = when (ag.state) {
         "wait" -> DeckPalette.Amber
         "err" -> DeckPalette.Red
         "done" -> DeckPalette.Accent
-        else -> DeckPalette.Border
+        else -> DeckPalette.Cyan
     }
 
-    Surface(
-        color = DeckPalette.SurfaceElevated,
-        shape = RoundedCornerShape(radius),
-        border = BorderStroke(1.dp, borderCol),
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF0D1218), RoundedCornerShape(8.dp))
+            .border(1.dp, if (waiting) DeckPalette.Amber else DeckPalette.Border, RoundedCornerShape(8.dp))
+            .padding(10.dp)
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "$ ${ag.name} --model=${ag.model}",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = DeckPalette.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "[${ag.state.uppercase()}]",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = tagColor
+            )
+        }
+
+        if (logs.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            logs.forEach { entry ->
                 Text(
-                    text = "${ag.name} (${ag.model})",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DeckPalette.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    text = "${entry.ts} ${entry.text}",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = DeckPalette.TextMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else if (ag.msg.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "> ${ag.msg}",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                color = DeckPalette.TextMuted
+            )
+        }
+
+        if (waiting) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    onClick = { onAgentRespond(ag.id, true) },
+                    shape = RoundedCornerShape(6.dp),
+                    color = DeckPalette.Accent.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, DeckPalette.Accent),
                     modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = ag.state.uppercase(),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = borderCol
-                )
-            }
-            if (ag.msg.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                Text(ag.msg, fontSize = 12.sp, color = DeckPalette.TextMuted)
-            }
-            if (waiting) {
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { onAgentRespond(ag.id, true) },
-                        colors = ButtonDefaults.buttonColors(containerColor = DeckPalette.Accent),
-                        modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Color(0xFF052E16), modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Confirm", color = Color(0xFF052E16), fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "[Y] CONFIRM",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DeckPalette.Accent
+                        )
                     }
-                    OutlinedButton(
-                        onClick = { onAgentRespond(ag.id, false) },
-                        modifier = Modifier.weight(1f)
+                }
+                Surface(
+                    onClick = { onAgentRespond(ag.id, false) },
+                    shape = RoundedCornerShape(6.dp),
+                    color = DeckPalette.Red.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, DeckPalette.Red),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = null, tint = DeckPalette.Red, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Deny", color = DeckPalette.Red)
+                        Text(
+                            text = "[N] DENY",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DeckPalette.Red
+                        )
                     }
                 }
             }
@@ -1054,10 +1303,11 @@ private fun AgentCard(
 private fun SettingsScreen(
     uiState: DeckUiState,
     settings: MobileSettings,
+    radius: Dp,
     onUpdateSettings: ((MobileSettings) -> MobileSettings) -> Unit,
-    onReconnect: () -> Unit
+    onReconnect: () -> Unit,
+    onTriggerEasterEgg: () -> Unit
 ) {
-    val radius = cardCornerRadius(settings.uiStyle)
     var portText by remember(settings.usbPort) { mutableStateOf(settings.usbPort.toString()) }
 
     Row(
@@ -1199,7 +1449,8 @@ private fun SettingsScreen(
                             text = "App v${BuildConfig.VERSION_NAME} · RX ${uiState.rxCount} / TX ${uiState.txCount}",
                             fontSize = 11.sp,
                             color = DeckPalette.Accent,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.clickable { onTriggerEasterEgg() }
                         )
                     }
                 }

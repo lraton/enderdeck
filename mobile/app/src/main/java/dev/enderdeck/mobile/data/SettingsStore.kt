@@ -2,10 +2,12 @@ package dev.enderdeck.mobile.data
 
 import android.content.Context
 import dev.enderdeck.mobile.model.DeckButton
+import dev.enderdeck.mobile.model.DeckPage
 import dev.enderdeck.mobile.model.MobileSettings
 import dev.enderdeck.mobile.model.RotationLockMode
 import dev.enderdeck.mobile.model.VolumeKeysMode
 import dev.enderdeck.mobile.model.defaultDeckButtons
+import dev.enderdeck.mobile.model.defaultDeckPages
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -46,28 +48,62 @@ class SettingsStore(context: Context) {
             .apply()
     }
 
+    fun loadPages(): List<DeckPage> {
+        val raw = prefs.getString("deck_pages_json", null) ?: return defaultDeckPages()
+        return try {
+            val arr = JSONArray(raw)
+            val parsed = mutableListOf<DeckPage>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                parsed.add(
+                    DeckPage(
+                        index = obj.optInt("index", i),
+                        name = obj.optString("name", "Page ${i + 1}"),
+                        cols = obj.optInt("cols", 4).coerceIn(3, 6),
+                        rows = obj.optInt("rows", 2).coerceIn(2, 4)
+                    )
+                )
+            }
+            if (parsed.isEmpty()) defaultDeckPages() else parsed
+        } catch (_: Exception) {
+            defaultDeckPages()
+        }
+    }
+
+    fun savePages(pages: List<DeckPage>) {
+        val arr = JSONArray()
+        pages.forEach { p ->
+            arr.put(
+                JSONObject().apply {
+                    put("index", p.index)
+                    put("name", p.name)
+                    put("cols", p.cols)
+                    put("rows", p.rows)
+                }
+            )
+        }
+        prefs.edit().putString("deck_pages_json", arr.toString()).apply()
+    }
+
     fun loadButtons(): List<DeckButton> {
         val raw = prefs.getString("deck_buttons_json", null) ?: return defaultDeckButtons()
         return try {
             val arr = JSONArray(raw)
-            val defaults = defaultDeckButtons().toMutableList()
+            val list = mutableListOf<DeckButton>()
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
-                val p = obj.optInt("page", 0)
-                val idx = obj.optInt("index", 0)
-                val slot = defaults.indexOfFirst { it.page == p && it.index == idx }
-                if (slot >= 0) {
-                    defaults[slot] = DeckButton(
-                        page = p,
-                        index = idx,
-                        id = obj.optString("id", defaults[slot].id),
-                        label = obj.optString("label", defaults[slot].label),
-                        color = obj.optLong("color", defaults[slot].color),
+                list.add(
+                    DeckButton(
+                        page = obj.optInt("page", 0),
+                        index = obj.optInt("index", 0),
+                        id = obj.optString("id", "custom_$i"),
+                        label = obj.optString("label", "Tile"),
+                        color = obj.optLong("color", 0x38BDF8),
                         activeToggle = obj.optBoolean("activeToggle", false)
                     )
-                }
+                )
             }
-            defaults
+            if (list.isEmpty()) defaultDeckButtons() else list
         } catch (_: Exception) {
             defaultDeckButtons()
         }

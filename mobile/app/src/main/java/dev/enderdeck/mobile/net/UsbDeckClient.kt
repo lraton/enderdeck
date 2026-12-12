@@ -3,11 +3,16 @@ package dev.enderdeck.mobile.net
 import dev.enderdeck.mobile.BuildConfig
 import dev.enderdeck.mobile.data.SettingsStore
 import dev.enderdeck.mobile.model.AgentInfo
+import dev.enderdeck.mobile.model.AgentLogLine
+import dev.enderdeck.mobile.model.DeckButton
+import dev.enderdeck.mobile.model.DeckPage
 import dev.enderdeck.mobile.model.DeckUiState
+import dev.enderdeck.mobile.model.MixerChannel
 import dev.enderdeck.mobile.model.MobileSettings
 import dev.enderdeck.mobile.model.NotifyItem
 import dev.enderdeck.mobile.model.SysStats
 import dev.enderdeck.mobile.model.TrackInfo
+import dev.enderdeck.mobile.model.defaultDeckPages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,7 +40,12 @@ class UsbDeckClient(private val store: SettingsStore) {
     private val _settings = MutableStateFlow(store.loadSettings())
     val settings: StateFlow<MobileSettings> = _settings.asStateFlow()
 
-    private val _uiState = MutableStateFlow(DeckUiState(buttons = store.loadButtons()))
+    private val _uiState = MutableStateFlow(
+        DeckUiState(
+            pages = store.loadPages(),
+            buttons = store.loadButtons()
+        )
+    )
     val uiState: StateFlow<DeckUiState> = _uiState.asStateFlow()
 
     @Volatile
@@ -113,22 +123,23 @@ class UsbDeckClient(private val store: SettingsStore) {
         )
     }
 
-    fun sendMixerChannel(chIdx: Int, vol: Int, muted: Boolean) {
+    fun sendMixerChannel(channel: MixerChannel, vol: Int, muted: Boolean) {
         val clamped = vol.coerceIn(0, 100)
         _uiState.update { st ->
             st.copy(
-                masterVol = if (chIdx == 0) clamped else st.masterVol,
-                masterMuted = if (chIdx == 0) muted else st.masterMuted,
-                micMuted = if (chIdx == 1) muted else st.micMuted,
+                masterVol = if (channel.id == "master") clamped else st.masterVol,
+                masterMuted = if (channel.id == "master") muted else st.masterMuted,
+                micMuted = if (channel.id == "mic") muted else st.micMuted,
                 mixer = st.mixer.map { c ->
-                    if (c.ch == chIdx) c.copy(vol = clamped, muted = muted) else c
+                    if (c.id == channel.id) c.copy(vol = clamped, muted = muted) else c
                 }
             )
         }
         enqueue(
             JSONObject().apply {
                 put("t", "mix_set")
-                put("ch", chIdx)
+                put("id", channel.id)
+                put("ch", channel.ch)
                 put("v", clamped)
                 put("m", if (muted) 1 else 0)
             }
@@ -172,6 +183,15 @@ class UsbDeckClient(private val store: SettingsStore) {
                 put("fw", BuildConfig.VERSION_NAME)
                 put("hw", "ANDROID_USB")
                 put("name", "EnderDeck Mobile")
+                put(
+                    "caps",
+                    JSONObject().apply {
+                        put("n_pages", true)
+                        put("grid", true)
+                        put("dyn_mixer", true)
+                        put("term_agents", true)
+                    }
+                )
             }
         )
     }
@@ -324,12 +344,49 @@ class UsbDeckClient(private val store: SettingsStore) {
                         }
                     )
                 }
+                "mix_list" -> {
+                    val arr = obj.optJSONArray("chs")
+                    if (arr != null) {
+                        val parsed = mutableListOf<MixerChannel>()
+                        for (idx in 0 until arr.length()) {
+                            val item = arr.optJSONObject(idx) ?: continue
+                            val id = item.optString("id", "ch_$idx")
+                            val kind = item.optString("kind", "app")
+                            val chNum = when (id) {
+                                "master" -> 0
+                                "mic" -> 1
+                                else -> idx + 2
+                            }
+                            parsed.add(
+                                MixerChannel(
+                                    id = id,
+                                    ch = chNum,
+                                    name = item.optString("name", id),
+                                    kind = kind,
+                                    vol = item.optInt("v", 75).coerceIn(0, 100),
+                                    muted = item.optBoolean("m", false)
+                                )
+                            )
+                        }
+                        val master = parsed.firstOrNull { it.id == "master" }
+                        val mic = parsed.firstOrNull { it.id == "mic" }
+                        next = next.copy(
+                            mixer = parsed,
+                            masterVol = master?.vol ?: st.masterVol,
+                            masterMuted = master?.muted ?: st.masterMuted,
+                            micMuted = mic?.muted ?: st.micMuted
+                        )
+                    }
+                }
                 "track" -> {
                     next = next.copy(
                         track = TrackInfo(
                             title = obj.optString("title", st.track.title),
                             artist = obj.optString("artist", st.track.artist),
                             pct = obj.optInt("pct", st.track.pct).coerceIn(0, 100),
+                            posMs = obj.optLong("pos_ms", st.track.posMs).coerceAtLeast(0L),
+                            durMs = obj.optLong("dur_ms", st.track.durMs).coerceAtLeast(0L),
+                            updatedAtMs = System.currentTimeMillis(),
                             playing = obj.optInt("play", if (st.track.playing) 1 else 0) != 0
                         )
                     )
@@ -337,16 +394,39 @@ class UsbDeckClient(private val store: SettingsStore) {
                 "agent" -> {
                     val id = obj.optString("id", "")
                     if (id.isNotEmpty()) {
+                        val stateStr = obj.optString("st", "run")
+                        val msgStr = obj.optString("msg", "")
                         val rec = AgentInfo(
                             id = id,
                             name = obj.optString("name", id),
                             kind = obj.optString("kind", "generic"),
                             model = obj.optString("model", "default"),
-                            state = obj.optString("st", "run"),
-                            msg = obj.optString("msg", "")
+                            state = stateStr,
+                            msg = msgStr
                         )
                         val updated = st.agents.filterNot { it.id == id } + rec
-                        next = next.copy(agents = updated.sortedByDescending { it.state == "wait" })
+                        val logs = if (msgStr.isNotEmpty()) {
+                            (st.agentLogs + AgentLogLine("--:--:--", id, stateStr, msgStr)).takeLast(80)
+                        } else {
+                            st.agentLogs
+                        }
+                        next = next.copy(
+                            agents = updated.sortedByDescending { it.state == "wait" },
+                            agentLogs = logs
+                        )
+                    }
+                }
+                "agent_log" -> {
+                    val id = obj.optString("id", "")
+                    val lineText = obj.optString("line", "")
+                    if (id.isNotEmpty() && lineText.isNotEmpty()) {
+                        val entry = AgentLogLine(
+                            ts = obj.optString("ts", "--:--:--"),
+                            agentId = id,
+                            state = obj.optString("st", "run"),
+                            text = lineText
+                        )
+                        next = next.copy(agentLogs = (st.agentLogs + entry).takeLast(80))
                     }
                 }
                 "notify" -> {
@@ -360,6 +440,29 @@ class UsbDeckClient(private val store: SettingsStore) {
                         activeBanner = item
                     )
                 }
+                "deck_layout" -> {
+                    val arr = obj.optJSONArray("pages")
+                    if (arr != null) {
+                        val parsed = mutableListOf<DeckPage>()
+                        for (idx in 0 until arr.length()) {
+                            val item = arr.optJSONObject(idx) ?: continue
+                            parsed.add(
+                                DeckPage(
+                                    index = item.optInt("p", idx),
+                                    name = item.optString("name", "Page ${idx + 1}"),
+                                    cols = item.optInt("cols", 4).coerceIn(3, 6),
+                                    rows = item.optInt("rows", 2).coerceIn(2, 4)
+                                )
+                            )
+                        }
+                        val finalPages = if (parsed.isEmpty()) defaultDeckPages() else parsed
+                        store.savePages(finalPages)
+                        val validPageIndices = finalPages.map { it.index }.toSet()
+                        val filteredButtons = st.buttons.filter { it.page in validPageIndices }
+                        store.saveButtons(filteredButtons)
+                        next = next.copy(pages = finalPages, buttons = filteredButtons)
+                    }
+                }
                 "btn_set" -> {
                     val p = obj.optInt("p", 0)
                     val idx = obj.optInt("i", 0)
@@ -367,17 +470,29 @@ class UsbDeckClient(private val store: SettingsStore) {
                     val lbl = obj.optString("lbl", "")
                     val col = obj.optLong("col", 0x38BDF8)
                     val on = obj.optInt("on", 0) != 0
-                    val updated = st.buttons.map { b ->
-                        if (b.page == p && b.index == idx) {
-                            b.copy(
-                                id = if (id.isNotEmpty()) id else b.id,
-                                label = if (lbl.isNotEmpty()) lbl else b.label,
-                                color = col,
-                                activeToggle = on
-                            )
-                        } else {
-                            b
+                    val existingIdx = st.buttons.indexOfFirst { it.page == p && it.index == idx }
+                    val updated = if (existingIdx >= 0) {
+                        st.buttons.mapIndexed { i, b ->
+                            if (i == existingIdx) {
+                                b.copy(
+                                    id = if (id.isNotEmpty()) id else b.id,
+                                    label = if (lbl.isNotEmpty()) lbl else b.label,
+                                    color = col,
+                                    activeToggle = on
+                                )
+                            } else {
+                                b
+                            }
                         }
+                    } else {
+                        st.buttons + DeckButton(
+                            page = p,
+                            index = idx,
+                            id = if (id.isNotEmpty()) id else "custom_${p}_${idx}",
+                            label = if (lbl.isNotEmpty()) lbl else "Tile ${idx + 1}",
+                            color = col,
+                            activeToggle = on
+                        )
                     }
                     store.saveButtons(updated)
                     next = next.copy(buttons = updated)
