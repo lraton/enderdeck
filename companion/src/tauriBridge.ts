@@ -290,6 +290,16 @@ export async function apiSetDeviceNotifications(enabled: boolean): Promise<void>
   return invoke("set_device_notifications", { enabled });
 }
 
+export async function apiTestPcNotification(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke("test_pc_notification");
+}
+
+export async function apiUpdateAndroidAppUsb(apkUrl: string): Promise<string> {
+  if (!isTauri()) return "Preview mode";
+  return invoke("update_android_app_usb", { apkUrl });
+}
+
 export async function apiOpenExternalUrl(url: string): Promise<void> {
   if (!isTauri()) {
     window.open(url, "_blank", "noopener,noreferrer");
@@ -404,12 +414,26 @@ function pickFirmwareAsset(
   return null;
 }
 
+function pickAndroidApkAsset(
+  assets: GitHubAsset[] | undefined
+): string | null {
+  if (!assets || assets.length === 0) return null;
+  const preferred = assets.find((a) => {
+    const n = a.name?.toLowerCase() ?? "";
+    return n.endsWith(".apk") && n.includes("enderdeck");
+  });
+  const fallback = assets.find((a) => a.name?.toLowerCase().endsWith(".apk"));
+  return (preferred ?? fallback)?.browser_download_url ?? null;
+}
+
 export async function apiCheckForUpdates(
   osName?: string,
-  fwVersion?: string | null
+  fwVersion?: string | null,
+  androidVersion?: string | null
 ): Promise<UpdateCheckResult> {
   const currentVersion = await apiGetAppVersion();
   const firmwareCurrentVersion = fwVersion?.trim().replace(/^[vV]/, "") || null;
+  const androidCurrentVersion = androidVersion?.trim().replace(/^[vV]/, "") || null;
   const checkedAt = new Date().toISOString();
   const headers = { Accept: "application/vnd.github+json" };
 
@@ -460,6 +484,7 @@ export async function apiCheckForUpdates(
     if (!chosen) {
       const rolling = releases.find((r) => !r.draft && r.tag_name === "latest") ?? null;
       const fwAsset = pickFirmwareAsset(rolling?.assets);
+      const apkUrl = pickAndroidApkAsset(rolling?.assets);
       return {
         status: "up-to-date",
         currentVersion,
@@ -473,10 +498,14 @@ export async function apiCheckForUpdates(
         firmwareCurrentVersion,
         firmwareDownloadUrl: fwAsset?.url ?? rolling?.html_url ?? RELEASES_PAGE_URL,
         firmwareFileName: fwAsset?.name ?? "BIGTREE_TFT35_V3.0_E3.EnderDeck.bin",
+        androidStatus: androidCurrentVersion ? "up-to-date" : "disconnected",
+        androidCurrentVersion,
+        androidDownloadUrl: apkUrl,
       };
     }
 
     const release = chosen.release;
+    const rolling = releases.find((r) => !r.draft && r.tag_name === "latest") ?? null;
     const latestVersion = chosen.version;
     const releaseUrl = release.html_url || RELEASES_PAGE_URL;
     const isNewer = compareSemver(latestVersion, currentVersion) > 0;
@@ -487,6 +516,17 @@ export async function apiCheckForUpdates(
     const firmwareStatus = !firmwareCurrentVersion
       ? "disconnected"
       : fwNewer
+      ? "available"
+      : "up-to-date";
+
+    const apkUrl =
+      pickAndroidApkAsset(release.assets) ?? pickAndroidApkAsset(rolling?.assets);
+    const androidNewer = androidCurrentVersion
+      ? compareSemver(latestVersion, androidCurrentVersion) > 0
+      : false;
+    const androidStatus = !androidCurrentVersion
+      ? "disconnected"
+      : androidNewer
       ? "available"
       : "up-to-date";
 
@@ -503,6 +543,9 @@ export async function apiCheckForUpdates(
       firmwareCurrentVersion,
       firmwareDownloadUrl: fwAsset?.url ?? releaseUrl,
       firmwareFileName: fwAsset?.name ?? "BIGTREE_TFT35_V3.0_E3.EnderDeck.bin",
+      androidStatus,
+      androidCurrentVersion,
+      androidDownloadUrl: apkUrl,
     };
   } catch (err) {
     return {
@@ -519,6 +562,9 @@ export async function apiCheckForUpdates(
       firmwareCurrentVersion,
       firmwareDownloadUrl: null,
       firmwareFileName: null,
+      androidStatus: "error",
+      androidCurrentVersion,
+      androidDownloadUrl: null,
     };
   }
 }

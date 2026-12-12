@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define ENDERDECK_FW_VERSION "0.8.0"
+#define ENDERDECK_FW_VERSION "0.8.1"
 
 void protocol_set_cfg_save_cb(void (*cb)(void));
 void protocol_set_cal_cb(void (*cb)(void));

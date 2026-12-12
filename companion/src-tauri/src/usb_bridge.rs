@@ -176,6 +176,78 @@ pub fn install_adb_tools(state: &SharedState) -> Result<String, String> {
     Ok(adb.to_string_lossy().to_string())
 }
 
+pub fn update_android_apk_via_adb(apk_url: &str, serial: Option<&str>) -> Result<String, String> {
+    if !apk_url.starts_with("https://") {
+        return Err("APK URL must start with https://".into());
+    }
+    let adb = find_adb_binary()
+        .ok_or_else(|| "ADB not found. Install Android ADB Tools first.".to_string())?;
+    let base = managed_platform_tools_base();
+    fs::create_dir_all(&base).map_err(|e| format!("Failed to create folder: {e}"))?;
+    let apk_path = base.join("EnderDeck-Mobile-update.apk");
+
+    #[cfg(target_os = "windows")]
+    {
+        let ps_cmd = format!(
+            "$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -Uri '{}' -OutFile '{}'",
+            apk_url.replace('\'', "''"),
+            apk_path.display().to_string().replace('\'', "''")
+        );
+        let mut cmd = Command::new("powershell");
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd]);
+        hide_window(&mut cmd);
+        let out = cmd
+            .output()
+            .map_err(|e| format!("Failed to launch PowerShell: {e}"))?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("APK download failed: {}", err.trim()));
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let out = Command::new("curl")
+            .args(["-fsSL", apk_url, "-o"])
+            .arg(&apk_path)
+            .output()
+            .map_err(|e| format!("Failed to run curl: {e}"))?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("APK download failed: {}", err.trim()));
+        }
+    }
+
+    if !apk_path.is_file() {
+        return Err("Downloaded APK file is missing".into());
+    }
+
+    let mut adb_cmd = Command::new(&adb);
+    if let Some(s) = serial.filter(|s| !s.is_empty()) {
+        adb_cmd.args(["-s", s]);
+    }
+    adb_cmd.arg("install").arg("-r").arg(&apk_path);
+    hide_window(&mut adb_cmd);
+
+    let out = adb_cmd
+        .output()
+        .map_err(|e| format!("Failed to run adb install: {e}"))?;
+    let _ = fs::remove_file(&apk_path);
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() || !stdout.contains("Success") {
+        let msg = if !stderr.trim().is_empty() {
+            stderr.trim().to_string()
+        } else {
+            stdout.trim().to_string()
+        };
+        return Err(format!("adb install failed: {msg}"));
+    }
+
+    Ok("Android app updated via USB".into())
+}
+
 fn parse_adb_devices(output: &str) -> (Vec<String>, Vec<String>) {
     let mut online = Vec::new();
     let mut unauthorized = Vec::new();

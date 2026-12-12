@@ -1,6 +1,6 @@
 [package]
 name = "enderdeck-companion"
-version = "0.8.0"
+version = "0.8.1"
 description = "Cross-platform desktop companion for EnderDeck (BTT TFT35 E3 V3.0)"
 authors = ["EnderDeck Contributors"]
 edition = "2021"

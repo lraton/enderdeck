@@ -6,15 +6,6 @@ use std::thread;
 use std::os::windows::process::CommandExt;
 
 #[cfg(target_os = "windows")]
-fn escape_xml(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
-}
-
-#[cfg(target_os = "windows")]
 fn escape_ps_single(s: &str) -> String {
     s.replace('\'', "''")
 }
@@ -31,17 +22,18 @@ pub fn send_os_notification(title: &str, body: &str) {
     thread::spawn(move || {
         #[cfg(target_os = "windows")]
         {
-            let t = escape_ps_single(&escape_xml(&title));
-            let b = escape_ps_single(&escape_xml(&body));
+            let t = escape_ps_single(&title);
+            let b = escape_ps_single(&body);
             let ps = format!(
                 "$ErrorActionPreference='SilentlyContinue'; \
-                [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; \
-                [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; \
-                $xml = New-Object Windows.Data.Xml.Dom.XmlDocument; \
-                $xml.LoadXml('<toast><visual><binding template=\"ToastText02\"><text id=\"1\">{t}</text><text id=\"2\">{b}</text></binding></visual></toast>'); \
-                $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); \
-                $appId = '{{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}}\\WindowsPowerShell\\v1.0\\powershell.exe'; \
-                [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($toast)"
+                Add-Type -AssemblyName System.Windows.Forms; \
+                Add-Type -AssemblyName System.Drawing; \
+                $n = New-Object System.Windows.Forms.NotifyIcon; \
+                $n.Icon = [System.Drawing.SystemIcons]::Information; \
+                $n.Visible = $true; \
+                $n.ShowBalloonTip(4000, '{t}', '{b}', [System.Windows.Forms.ToolTipIcon]::Info); \
+                Start-Sleep -Milliseconds 4500; \
+                $n.Dispose()"
             );
             let mut cmd = Command::new("powershell");
             cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ps]);

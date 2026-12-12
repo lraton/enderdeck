@@ -72,7 +72,7 @@ def update_android_gradle(path: Path, version: str) -> None:
         raise FileNotFoundError(f"Missing file: {path}")
     content = path.read_text(encoding="utf-8")
     code = compute_version_code(version)
-    code_re = re.compile(r"(versionCode\s*=\s*)\d+")
+    code_re = re.compile(r"(versionCode\s*=\s*(?:ciVersionCode\s*\?:\s*)?)\d+")
     name_re = re.compile(r'(versionName\s*=\s*)"[^"]*"')
     if not code_re.search(content) or not name_re.search(content):
         raise RuntimeError(f"Could not find versionCode/versionName in {path}")

@@ -119,9 +119,6 @@ class MainActivity : ComponentActivity() {
                     onReconnect = {
                         lastInteractionMs = System.currentTimeMillis()
                         client.reconnect()
-                    },
-                    onDismissBanner = {
-                        client.dismissBanner()
                     }
                 )
             }

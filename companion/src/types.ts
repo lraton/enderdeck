@@ -115,4 +115,7 @@ export interface UpdateCheckResult {
   firmwareCurrentVersion: string | null;
   firmwareDownloadUrl: string | null;
   firmwareFileName: string | null;
+  androidStatus: "up-to-date" | "available" | "disconnected" | "error";
+  androidCurrentVersion: string | null;
+  androidDownloadUrl: string | null;
 }

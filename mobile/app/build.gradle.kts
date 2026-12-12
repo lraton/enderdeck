@@ -12,8 +12,18 @@ android {
         applicationId = "dev.enderdeck.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 800
-        versionName = "0.8.0"
+        val ciVersionCode = (project.findProperty("androidVersionCode") as String?)?.toIntOrNull()
+        versionCode = ciVersionCode ?: 801
+        versionName = "0.8.1"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("../enderdeck-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {

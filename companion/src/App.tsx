@@ -40,7 +40,9 @@ import {
   apiSetSerial,
   apiSyncAllButtons,
   apiSyncMobileDeck,
+  apiTestPcNotification,
   apiUninstallAgentHook,
+  apiUpdateAndroidAppUsb,
   apiUpdateButton,
 } from "./tauriBridge";
 import {
@@ -148,6 +150,7 @@ export default function App() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [adbBusy, setAdbBusy] = useState(false);
+  const [androidUpdateBusy, setAndroidUpdateBusy] = useState(false);
   const prevConnRef = useRef<{ serial: boolean; usb: boolean; initialized: boolean }>({
     serial: false,
     usb: false,
@@ -265,7 +268,11 @@ export default function App() {
     if (!cfg?.auto_update) return;
     let cancelled = false;
     const run = async () => {
-      const res = await apiCheckForUpdates(diag?.os, status?.fw_version);
+      const res = await apiCheckForUpdates(
+        diag?.os,
+        status?.fw_version,
+        status?.usb_fw_version
+      );
       if (!cancelled) {
         setUpdateInfo(res);
       }
@@ -277,12 +284,16 @@ export default function App() {
       clearTimeout(timer);
       clearInterval(interval);
     };
-  }, [cfg?.auto_update, diag?.os, status?.fw_version]);
+  }, [cfg?.auto_update, diag?.os, status?.fw_version, status?.usb_fw_version]);
 
   const runUpdateCheck = async (silent = false) => {
     setCheckingUpdate(true);
     try {
-      const res = await apiCheckForUpdates(diag?.os, status?.fw_version);
+      const res = await apiCheckForUpdates(
+        diag?.os,
+        status?.fw_version,
+        status?.usb_fw_version
+      );
       setUpdateInfo(res);
       if (!silent) {
         if (res.status === "error") {
@@ -1519,8 +1530,20 @@ export default function App() {
                   );
                 }}
                 label="Device Connect / Disconnect Notifications"
-                hint="Show OS notifications when TFT35 or Android phone connects or disconnects"
+                hint="Show OS notifications on this PC when TFT35 or Android phone connects or disconnects"
               />
+              <div className="row-gap">
+                <button
+                  type="button"
+                  className="btn-sec"
+                  onClick={async () => {
+                    await apiTestPcNotification();
+                    notify("Sent test PC OS notification");
+                  }}
+                >
+                  Test PC Notification
+                </button>
+              </div>
             </section>
 
             <section className="card">
@@ -1616,6 +1639,12 @@ export default function App() {
                     Companion <code>v{appVersion}</code> · TFT35 Firmware{" "}
                     {status.connected && status.fw_version ? (
                       <code>v{status.fw_version.replace(/^[vV]/, "")}</code>
+                    ) : (
+                      "Not connected"
+                    )}
+                    {" · "}Android App{" "}
+                    {status.usb_connected && status.usb_fw_version ? (
+                      <code>v{status.usb_fw_version.replace(/^[vV]/, "")}</code>
                     ) : (
                       "Not connected"
                     )}
@@ -1798,6 +1827,86 @@ export default function App() {
                         <Download size={14} /> Download Latest .bin
                       </button>
                     )}
+                  </div>
+                )}
+
+              {updateInfo &&
+                updateInfo.status !== "error" &&
+                updateInfo.androidDownloadUrl && (
+                  <div
+                    className={`update-banner ${
+                      updateInfo.androidStatus === "available"
+                        ? "update-available"
+                        : "update-ok"
+                    }`}
+                  >
+                    <div className="diag-left">
+                      {updateInfo.androidStatus === "available" ? (
+                        <Download size={20} color="#4ade80" />
+                      ) : (
+                        <CheckCircle2 size={18} color="#4ade80" />
+                      )}
+                      <div>
+                        <strong>
+                          {updateInfo.androidStatus === "available"
+                            ? `Android App update available: v${updateInfo.androidCurrentVersion} → v${updateInfo.latestVersion}`
+                            : updateInfo.androidStatus === "up-to-date"
+                            ? `Android App v${updateInfo.androidCurrentVersion} is up to date (or push latest rolling APK)`
+                            : "Android Mobile App (USB Auto-Update)"}
+                        </strong>
+                        <div className="muted">
+                          {status.adb_available && status.usb_device
+                            ? `Ready to install over USB (${status.usb_device}) via adb install -r`
+                            : "Connect phone via USB with ADB enabled for 1-click in-place update"}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="update-actions">
+                      {status.adb_available && status.usb_device && (
+                        <button
+                          type="button"
+                          className="btn-prim"
+                          disabled={androidUpdateBusy}
+                          onClick={async () => {
+                            if (!updateInfo.androidDownloadUrl) return;
+                            setAndroidUpdateBusy(true);
+                            try {
+                              const msg = await apiUpdateAndroidAppUsb(
+                                updateInfo.androidDownloadUrl
+                              );
+                              notify(msg);
+                            } catch (err) {
+                              notify(
+                                err instanceof Error
+                                  ? err.message
+                                  : "Android USB update failed"
+                              );
+                            } finally {
+                              setAndroidUpdateBusy(false);
+                            }
+                          }}
+                        >
+                          <Download size={14} />
+                          {androidUpdateBusy
+                            ? "Updating Phone..."
+                            : updateInfo.androidStatus === "available"
+                            ? "Update Phone over USB (ADB)"
+                            : "Push Latest APK via USB"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-sec"
+                        onClick={() =>
+                          apiOpenExternalUrl(
+                            updateInfo.androidDownloadUrl ??
+                              updateInfo.releaseUrl
+                          )
+                        }
+                      >
+                        <Download size={14} /> Download APK
+                      </button>
+                    </div>
                   </div>
                 )}
             </section>

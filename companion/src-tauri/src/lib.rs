@@ -73,6 +73,24 @@ async fn install_android_adb(state: State<'_, SharedState>) -> Result<String, St
 }
 
 #[tauri::command]
+async fn update_android_app_usb(
+    state: State<'_, SharedState>,
+    apk_url: String,
+) -> Result<String, String> {
+    let serial = state.lock().unwrap().status.usb_device.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        usb_bridge::update_android_apk_via_adb(&apk_url, serial.as_deref())
+    })
+    .await
+    .map_err(|e| format!("Android USB update task failed: {e}"))?
+}
+
+#[tauri::command]
+fn test_pc_notification() {
+    notifications::send_os_notification("EnderDeck Companion", "PC notifications are working!");
+}
+
+#[tauri::command]
 fn set_serial_port(state: State<SharedState>, port: Option<String>, baud: u32) {
     let mut guard = state.lock().unwrap();
     guard.config.preferred_port = port;
@@ -312,7 +330,9 @@ pub fn run() {
             install_agent_hooks,
             uninstall_agent_hook,
             list_installed_apps,
-            install_android_adb
+            install_android_adb,
+            update_android_app_usb,
+            test_pc_notification
         ])
         .build(tauri::generate_context!())
         .expect("error while building EnderDeck Companion")
